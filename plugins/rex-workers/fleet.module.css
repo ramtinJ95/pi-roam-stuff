@@ -1,0 +1,120 @@
+.rex {
+	display: inline-flex;
+	align-items: center;
+	flex: none;
+	border-radius: 9px;
+}
+.rex > a,
+.rex > button {
+	display: grid;
+	place-items: center;
+	min-width: 32px;
+	min-height: 32px;
+	padding: 0;
+	border: none;
+	border-radius: inherit;
+	background: transparent;
+	color: inherit;
+	cursor: pointer;
+	text-decoration: none;
+}
+.rex > button:not(:first-child) {
+	min-width: 24px;
+	color: var(--semantic-color-text-secondary);
+}
+.rex > button svg {
+	width: 16px;
+	height: 16px;
+}
+.rex > :hover {
+	background: var(--semantic-color-background-fill-ghost-neutral-active);
+}
+@media (pointer: coarse) {
+	.rex > a, .rex > button {
+		min-width: 40px;
+		min-height: 40px;
+	}
+}
+.panel {
+	flex: 1;
+	min-height: 0;
+	min-width: 0;
+	overflow: auto;
+	padding: 12px;
+}
+.card {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 8px;
+	overflow-wrap: anywhere;
+	padding: 12px;
+	margin-block: 0 12px;
+	border: 1px solid var(--semantic-color-border-secondary);
+	border-radius: 10px;
+}
+.heading {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 8px;
+}
+.state {
+	font-size: 0.9em;
+	text-transform: capitalize;
+	border: 1px solid var(--semantic-color-border-secondary);
+	border-radius: 999px;
+	padding: 2px 8px;
+}
+.card form {
+	display: grid;
+	gap: 6px;
+}
+.card code {
+	user-select: all;
+}
+.card > div,
+.card details {
+	white-space: pre-wrap;
+}
+.card small,
+.card summary {
+	color: var(--semantic-color-text-secondary);
+}
+.card textarea,
+.card select,
+.launch,
+.card button {
+	box-sizing: border-box;
+	max-width: 100%;
+	font: inherit;
+	color: inherit;
+	background: transparent;
+	border-radius: 6px;
+	padding: 8px;
+	border: 1px solid var(--semantic-color-border-secondary);
+}
+.card textarea {
+	width: 100%;
+	resize: vertical;
+}
+.launch {
+	width: 100%;
+	margin-block-end: 12px;
+}
+.launch,
+.card button,
+.card summary {
+	cursor: pointer;
+}
+.card button {
+	justify-self: start;
+}
+.launch:disabled,
+.card button:disabled {
+	opacity: 0.5;
+	cursor: default;
+}
+.launch:hover:enabled,
+.card button:hover:enabled {
+	border-color: currentColor;
+}

@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "rex-workers",
+	"title": "Rex Workers",
+	"description": "Delegate to approved Rex workers and receive questions and reports in this session.",
+	"version": "0.1.0",
+	"icon": "terminal",
+	"requires": ["pi.sessions", "pi.harness"]
+}

@@ -1,0 +1,10 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+RUNTIME="${LAB_ROAM_RUNTIME:-/Applications/Pi Roam.app/Contents/Resources/runtime}"
+NODE="${LAB_NODE:-$RUNTIME/node/bin/node}"
+if [ ! -x "$NODE" ]; then
+  echo 'Missing isolated runtime: set LAB_ROAM_RUNTIME to the Pi Roam runtime folder.' >&2
+  exit 1
+fi
+exec "$NODE" ./lab.mjs "$@"
