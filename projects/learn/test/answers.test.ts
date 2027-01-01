@@ -1,6 +1,17 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { DISMISS, formatResponse, HINT, parseResponse, REVEAL, rating } from "../answers.ts";
+import {
+	DISMISS,
+	displayChoices,
+	formatResponse,
+	HINT,
+	MOVE_ON,
+	parseResponse,
+	REVEAL,
+	rating,
+	startsCollapsed,
+	UNSURE,
+} from "../answers.ts";
 import { advance, type Check, start } from "../lesson.ts";
 
 const q: Check = {
@@ -11,6 +22,52 @@ const q: Check = {
 	correct: 1,
 	solution: "Private reference solution",
 };
+
+it("offers the lesson first only on a taught quiz or explanation", () => {
+	for (const kind of ["quiz", "explain"]) {
+		const taught = { ...q, kind, teaching: "Check freshness before using a cached result." };
+		assert.ok(startsCollapsed(taught));
+		assert.ok(startsCollapsed({ ...taught, teaching: " " }));
+		assert.ok(!startsCollapsed({ ...taught, awaitingConfidence: { person: "", answer: "Return" } }));
+	}
+	for (const kind of ["probe", "predict", "problem", "recall"]) {
+		assert.ok(!startsCollapsed({ ...q, kind, teaching: "Prediction first." }));
+	}
+});
+
+it("shuffles independently of the key and keeps original choice IDs through attempts and restores", () => {
+	const options = Object.freeze(["Return", "Return stale", "Retry", "Throw"]);
+	const check = { ...q, options, openedAt: q.askedAt };
+	const layouts = new Set<string>();
+	for (let n = 0; n < 24; n++) {
+		const lesson = `lesson:${n}`;
+		const choices = displayChoices(check, lesson);
+		assert.deepEqual(
+			choices,
+			displayChoices(
+				{
+					...check,
+					askedAt: 12,
+					attempts: [{ answer: "Retry", feedback: "Look at expiry." }],
+					hints: ["Start at the guard."],
+					correct: 4,
+					solution: undefined,
+				},
+				lesson,
+			),
+		);
+		assert.deepEqual(choices.map((c) => c.selected).sort(), [1, 2, 3, 4]);
+		layouts.add(choices.map((c) => c.selected).join(","));
+		for (const { text, selected } of choices) {
+			const message = formatResponse(check, "", selected, "medium");
+			assert.equal(message, `${text} (Confidence: medium)`);
+			assert.equal(text, options[selected - 1]);
+			assert.equal(parseResponse(message, check).selected, selected);
+		}
+	}
+	assert.ok(layouts.size > 1);
+	assert.deepEqual(displayChoices({ ...q, options: undefined }, "lesson"), []);
+});
 
 it("drafts just the chosen option, rationale and confidence in one editable message", () => {
 	const reason = " The guard fires.\nNo fetch. ";
@@ -128,10 +185,60 @@ it("uses distinct human commands for coaching, revealing and skipping", () => {
 	assert.equal(HINT, "Give me a hint.");
 	assert.equal(REVEAL, "End practice and show the solution.");
 	assert.equal(DISMISS, "Dismiss this question.");
+	assert.equal(UNSURE, "I don't know.");
+	assert.equal(MOVE_ON, "Move on without showing the solution.");
+	assert.equal(rating(UNSURE), undefined);
 });
 it("accepts standalone ratings without reading confidence into an explanation", () => {
 	assert.equal(rating("High"), "high");
 	assert.equal(rating("(Confidence: MEDIUM)"), "medium");
 	assert.equal(rating("low confidence because I guessed"), undefined);
 	assert.equal(rating("High or low"), undefined);
+});
+
+it("recognizes punctuated and conversational short ratings on saved answers", () => {
+	const waiting = { ...q, awaitingConfidence: { answer: "Return", person: "learner" } };
+	for (const [text, expected] of [
+		["low.", "low"],
+		["  HIGH!  ", "high"],
+		["Medium confidence.", "medium"],
+		["Confidence: HIGH.", "high"],
+		["(Confidence: low).", "low"],
+		["My confidence is high.", "high"],
+		["I'd say medium.", "medium"],
+		["I’d say low", "low"],
+		["I'd go with medium.", "medium"],
+		["I have high confidence!", "high"],
+		["I'm at low confidence.", "low"],
+	]) {
+		assert.equal(rating(text), expected, text);
+		assert.doesNotThrow(() => parseResponse(text, waiting));
+	}
+	for (const text of [
+		"I'm not confident",
+		"Not low.",
+		"high, maybe",
+		"I don't know.",
+		"low or medium",
+		"high. low.",
+		"High confidence because I read the code.",
+		"Choose High",
+		"Retry (Confidence: high)",
+		"Low (Confidence: medium)",
+		"High\nReason: it worked.",
+	]) {
+		assert.equal(rating(text), undefined, text);
+	}
+	assert.throws(() => parseResponse("Medium confidence. (Confidence: high)", waiting), /one answer/);
+});
+
+it("retains the LearnHarness probability including zero and an untouched coin flip", () => {
+	const choice = { ...q, options: ["C", "D"] };
+	for (const n of [0, 30, 50, 70, 90, 100]) {
+		const result = parseResponse(formatResponse(choice, "because", 1, n), choice);
+		assert.equal(result.probability, n);
+		assert.equal(result.selected, 1);
+		assert.equal(result.answer, "C\nReason: because");
+		assert.equal(result.confidence, n >= 90 ? "high" : n >= 70 ? "medium" : "low");
+	}
 });

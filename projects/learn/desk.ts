@@ -109,7 +109,14 @@ export function lessonLines(s: LessonState): Line[] {
 			headings(check.teaching).forEach((label, heading) => {
 				lines.push({ at, kind: "Heading", label, heading, inCheck: true });
 			});
-		lines.push({ at, kind: "Question", label: check.question });
+		lines.push({
+			at,
+			kind: "Question",
+			label:
+				check === s.pending && (check.kind === "quiz" || check.kind === "explain")
+					? "Check your understanding"
+					: check.question,
+		});
 		const title = exampleTitle(check);
 		if (title) lines.push({ at, kind: "Demo", label: title });
 	}

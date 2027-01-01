@@ -13,7 +13,8 @@ import { learn } from "./plugin.ts";
 
 export const historySearch = agentTool(Lesson.name, "history"),
 	figure = agentTool(Lesson.name, "figure");
-export const source = agentTool(Lesson.name, "source"),
+export const explore = agentTool(Lesson.name, "explore"),
+	source = agentTool(Lesson.name, "source"),
 	prepare = agentTool(Lesson.name, "prepare"),
 	map = agentTool(Lesson.name, "map"),
 	changes = agentTool(Lesson.name, "changes");
@@ -34,7 +35,18 @@ export const actions = {
 		"dismiss",
 		"new_goal",
 	],
-	practice: ["problem", "hint", "conclude", "reveal", "dismiss", "resume", "new_goal"],
+	practice: [
+		"problem",
+		"attempt",
+		"clarify",
+		"move_on",
+		"hint",
+		"conclude",
+		"reveal",
+		"dismiss",
+		"resume",
+		"new_goal",
+	],
 } as const;
 export const roles = Object.keys(actions) as Phase[];
 export function roleTool(phase: Phase) {
@@ -44,7 +56,7 @@ export function schema(phase: Phase) {
 	return { ...Step, properties: { ...(Step.properties as object), action: oneOf(...actions[phase]) } } as typeof Step;
 }
 export function offeredTools(phase: Phase) {
-	const offered = [source, changes, prepare, historySearch, figure, roleTool(phase)];
+	const offered = [source, explore, changes, prepare, historySearch, figure, roleTool(phase)];
 	if (phase !== "teach") offered.push(map);
 	return offered;
 }
@@ -54,12 +66,7 @@ export function configureRole(agent: AgentState, phase: Phase) {
 	agent.tools = [...offered, "read", "bash"];
 }
 
-// The host must authorize the nested call. No model-supplied arguments, paths or shell syntax.
-// Compare Git objects, not the working tree: a working-tree diff may run configured clean filters.
-const git = "GIT_NO_LAZY_FETCH=1 GIT_OPTIONAL_LOCKS=0 git --no-pager -c core.fsmonitor=false";
-const flags = "--no-ext-diff --no-textconv --no-color --ignore-submodules=all";
-export const gitCommand = `${git} diff --cached ${flags} -- . && if ${git} rev-parse --verify -q HEAD; then ${git} show --format=oneline ${flags} HEAD -- .; fi`;
-
+export { gitCommand } from "./discovery.ts";
 export const WaitForLearner = defineTask<null, { phase: "done" }, AfterToolsDecision>({
 	name: learn.id("wait-for-learner"),
 	version: 1,

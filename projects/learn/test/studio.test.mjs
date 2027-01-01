@@ -65,6 +65,7 @@ it("Work, Learn and side chat have separate histories, tools and prompts across 
 		await h.ask("Do not grade this.", ctx);
 		assert.match(h.results().at(-1).text, /Open Learn/);
 		assert.equal(h.sections().get("learn"), undefined);
+		assert.equal(h.sections().get("learn_method"), undefined);
 		h.respond([
 			batch(asTool("probe", { revision: 0, action: "probe" })),
 			batch(probe(), fauxToolCall("bash", { command: "echo should-not-run" })),
@@ -162,11 +163,21 @@ it("Work, Learn and side chat have separate histories, tools and prompts across 
 		h.respond([say("Back in Work.")]);
 		await h.ask("resume work", ctx);
 		assert.equal(h.sections().get("learn"), undefined);
+		assert.equal(h.sections().get("learn_method"), undefined);
 
 		const stopped = async (text, ...steps) => {
 			h.respond([...steps.map(([role, step]) => batch(asTool(role, step))), say("SPOILER")]);
 			await resumed.ask(text, ctx);
-			assert.equal(resumed.messages().at(-1).role, "toolResult", JSON.stringify(resumed.results().at(-1)));
+			assert.equal(
+				resumed.messages().at(-1).role,
+				"toolResult",
+				JSON.stringify(
+					resumed
+						.messages()
+						.slice(-9)
+						.map((m) => [m.role, JSON.stringify(m).slice(0, 200)]),
+				),
+			);
 		};
 		const readState = async () =>
 			JSON.parse(withTicks((await h.held(thing, () => true, ctx)).ref, "read").snapshot.value.json);
@@ -177,6 +188,7 @@ it("Work, Learn and side chat have separate histories, tools and prompts across 
 			["teach", { action: "propose", revision: 3, plan: ["Expiry"] }],
 		);
 		assert.match(resumed.sections().get("learn"), /TEACH —/);
+		assert.match(resumed.sections().get("learn_method"), /TEACH —/);
 		const current = await (await (await h.harness(ctx)).durable.conversation(conversationId(tutor), ctx)).agent(ctx);
 		assert.ok(!current.tools.some((t) => t.name === `${prefix}probe` || t.name === `${prefix}map`));
 		assert.equal((await readState()).cursor, 0);
@@ -188,6 +200,7 @@ it("Work, Learn and side chat have separate histories, tools and prompts across 
 				{
 					revision: 5,
 					action: "explain",
+					solution: "Reject expired entries.",
 					question: "When?",
 					teaching: "Expiry limits reuse.",
 					demo: {
@@ -207,7 +220,16 @@ it("Work, Learn and side chat have separate histories, tools and prompts across 
 		await stopped(
 			"Not after timeout (Confidence: high)",
 			["teach", { action: "evaluate", revision: 6, verdict: "sound", feedback: "Right" }],
-			["teach", { action: "explain", revision: 7, question: "Apply that rule to an expired token." }],
+			[
+				"teach",
+				{
+					action: "explain",
+					solution: "Reject expired entries.",
+					teaching: "A deadline limits validity outside caches as well.",
+					revision: 7,
+					question: "Apply that rule to an expired token.",
+				},
+			],
 		);
 		assert.equal((await readState()).cursor, 0);
 		await stopped(
@@ -215,7 +237,18 @@ it("Work, Learn and side chat have separate histories, tools and prompts across 
 			["teach", { action: "evaluate", revision: 8, verdict: "sound", feedback: "Right" }],
 			["teach", { action: "complete", revision: 9, basis: "Applied to tokens." }],
 			["teach", { action: "practice", revision: 10 }],
-			["practice", { action: "problem", revision: 11, question: "When does it fail?", solution: "Expiry" }],
+			[
+				"practice",
+				{
+					action: "problem",
+					mode: "recall",
+					topic: "Expiry",
+					surface: "Deadline",
+					revision: 11,
+					question: "When does it fail?",
+					solution: "Expiry",
+				},
+			],
 		);
 		assert.equal((await readState()).cursor, 1);
 		await stopped("Expiry", [
@@ -223,9 +256,9 @@ it("Work, Learn and side chat have separate histories, tools and prompts across 
 			{ action: "conclude", revision: 12, verdict: "sound", feedback: "Correct" },
 		]);
 		assert.equal((await readState()).pending.awaitingConfidence.answer, "Expiry");
-		await stopped("No, it never expires.", [
+		await stopped("No, it never expires. (Confidence: high)", [
 			"practice",
-			{ action: "hint", revision: 13, verdict: "miss", feedback: "Check the clock." },
+			{ action: "attempt", revision: 13, mistake: "structural", verdict: "miss", feedback: "Check the clock." },
 		]);
 		assert.equal((await readState()).pending.awaitingConfidence, undefined);
 		await stopped("It expires", [
@@ -237,6 +270,7 @@ it("Work, Learn and side chat have separate histories, tools and prompts across 
 				asTool("practice", { action: "conclude", revision: 15, verdict: "sound", feedback: "Correct" }),
 				asTool("practice", {
 					action: "problem",
+					mode: "recall",
 					revision: 16,
 					question: "Unrequested sibling",
 					solution: "Secret",
@@ -244,13 +278,16 @@ it("Work, Learn and side chat have separate histories, tools and prompts across 
 			),
 			say("SPOILER"),
 		]);
-		await resumed.ask("Medium", ctx);
+		await resumed.ask("Medium.", ctx);
 		assert.match(resumed.results().at(-1).text, /Wait for a new learner/);
 		assert.equal(resumed.messages().at(-1).role, "toolResult");
 		assert.equal((await readState()).pending, undefined);
 		const last = (await readState()).history.at(-1);
 		assert.equal(last.confidence, "medium");
 		assert.equal(last.answer, "It expires");
+		assert.equal(last.attempts[0].mistake, "structural");
+		assert.equal(last.hints, undefined);
+		assert.equal(last.needsRetest, true);
 		await stopped(
 			"Start a new learning goal.",
 			["practice", { action: "new_goal", revision: 16 }],

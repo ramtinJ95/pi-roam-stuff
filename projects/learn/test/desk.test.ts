@@ -71,7 +71,11 @@ it("keys duplicate questions and demos to their opening entry, not a later hint 
 	});
 	assert.deepEqual(
 		filterLines(lines, "Question", "hit").map((line) => line.at),
-		[10, 15],
+		[10],
+	);
+	assert.deepEqual(
+		filterLines(lines, "Question", "understanding").map((line) => line.at),
+		[15],
 	);
 	assert.deepEqual(
 		filterLines(lines, "Demo", "guard").map((line) => line.at),

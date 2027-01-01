@@ -31,7 +31,14 @@ it("uses the committed journal answer and original reasoning, not a reconstructi
 	const asked = advance(start(), { revision: 0, action: "probe", question, options: ["End", "Retry"], correct: 2 }, 4);
 	const done = advance(
 		asked,
-		{ revision: 1, action: "evaluate", answer, verdict: "partial", feedback: "Do not export this judgment." },
+		{
+			revision: 1,
+			action: "evaluate",
+			answer,
+			mistake: "execution",
+			verdict: "partial",
+			feedback: "Do not export this judgment.",
+		},
 		7,
 	);
 	assert.deepEqual(recallEntries(done), [a]);

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { Context } from "@earendil-works/pi-roam/v1";
 import type { ToolExecutionApi } from "@earendil-works/pi-roam/v1/worker";
+import { cacheLab } from "../lab-example.ts";
 import { type LessonState, start } from "../lesson.ts";
 import { instructions } from "../pedagogy.ts";
 import { sidePrompt } from "../side.ts";
@@ -28,7 +29,8 @@ function fixture(stopReason = "stop", output = "Suggestion") {
 			},
 		},
 	} as unknown as ToolExecutionApi;
-	const run = (s: LessonState, abortSignal?: AbortSignal) => consult(api, { abortSignal } as Context, s);
+	const run = (s: LessonState, abortSignal?: AbortSignal, request?: string) =>
+		consult(api, { abortSignal } as Context, s, request);
 	function read(index = 0) {
 		const { systemPrompt, messages } = calls[index];
 		assert.deepEqual(Object.keys(calls[index]).sort(), ["messages", "systemPrompt"]);
@@ -124,6 +126,23 @@ test("isolated prober receives the request as data and hands off to a route audi
 	assert.equal(read(2).data.helperExchanges.at(-1).answer, "Stable identity.");
 });
 
+test("after probing, the first teacher call proposes a plan instead of teaching or auditing an empty route", async () => {
+	const { run, read } = fixture();
+	await run({
+		...start(),
+		phase: "teach",
+		goal: "Explain duplicate suppression",
+		basis: "Can follow a single write; no evidence about repeated inputs.",
+		history: [{ kind: "probe", askedAt: 1, question: "First write?", answer: "Enqueue", confidence: "high" }],
+	});
+	const { data, policy } = read();
+	assert.deepEqual(data.route, []);
+	assert.match(data.basis, /single write/);
+	assert.match(policy, /propose a minimal dependency map/);
+	assert.match(policy, /earlier 1-based step numbers/);
+	assert.doesNotMatch(policy, /audit the proposed dependency map|choose one motivated inference/);
+});
+
 test("side chat gets surrounding prose, not active commitments, other threads or the decisive trace", () => {
 	const s = lesson(),
 		before = structuredClone(s);
@@ -143,6 +162,71 @@ test("side projection keeps old rich checks distinct and omits unrelated passage
 	assert.doesNotMatch(active, /compare IDs|unrelated passage|hidden|skip second write/);
 	assert.match(sidePrompt(s, 2), /What gets queued/);
 	assert.doesNotMatch(sidePrompt(s, 404), /What gets queued|unrelated passage|skip second write/);
+});
+test("unanchored helper can clarify the current demonstration, not inspect engine internals or held answers", () => {
+	const s = lesson();
+	assert.ok(s.pending);
+	s.pending = {
+		...s.pending,
+		lab: cacheLab,
+		visual: {
+			title: "Entry order",
+			description: "Each box is an entry.",
+			width: 400,
+			height: 200,
+			figure: "hidden-figure-id",
+			marks: [{ kind: "label", text: "First arrival", x: 100, y: 80 }],
+		},
+		awaitingConfidence: { person: "hidden learner", answer: "hidden answer" },
+	};
+	const raw = sidePrompt(s, 0);
+	assert.match(raw, /Step through the requests/);
+	assert.match(raw, /Capacity/);
+	assert.match(raw, /First arrival/);
+	assert.doesNotMatch(raw, /hidden|nextCache|expect|A B A C A|unrelated passage/);
+	assert.doesNotMatch(sidePrompt(s, 404), /First arrival|Capacity/);
+});
+
+test("all phases distinguish five first breaks; practice separates attempts, hints and independent retests", () => {
+	for (const phase of ["probe", "teach", "practice"] as const) {
+		const method = instructions(phase);
+		for (const label of ["cue", "discrimination", "execution", "careless", "structural"])
+			assert.ok(method.includes(label));
+	}
+	const practice = instructions("practice");
+	assert.match(practice, /targetIds/);
+	assert.match(practice, /85% success/);
+	assert.match(practice, /attempt for miss, partial and unsure/);
+	assert.match(
+		practice,
+		/R0 — attention redirect.*R1 — pattern.*R2 — candidate.*R3 — the proposition.*R4 — the move.*R5 — the worked step/s,
+	);
+	assert.match(practice, /SAME topic and mode.*different surface/);
+	assert.match(practice, /unassisted success.*medium or high confidence/);
+});
+
+test("moving on without a reveal leaves the side discussion anchored but does not prime the method", () => {
+	const side = sidePrompt(
+		{
+			...start(),
+			phase: "practice",
+			history: [
+				{
+					kind: "problem",
+					askedAt: 12,
+					question: "Which request survives?",
+					outcome: "movedOn",
+					topic: "secret method",
+					source: "secret source",
+					solution: "secret reference",
+				},
+			],
+		},
+		12,
+	);
+	assert.match(side, /Which request survives/);
+	assert.match(side, /"closedWithoutReveal":true/);
+	assert.doesNotMatch(side, /secret/);
 });
 test("practice coach distinguishes target selection from nudging and never receives the key", async () => {
 	const { run, read } = fixture();
@@ -168,6 +252,79 @@ test("practice coach distinguishes target selection from nudging and never recei
 	assert.match(instructions("probe"), /stable, non-personal topic/);
 });
 
+test("scoped coach receives the selection and relevant outcomes, not a detour's lesson or other targets", async () => {
+	const { run, read } = fixture();
+	const s: LessonState = {
+		...lesson(),
+		phase: "practice",
+		pending: undefined,
+		scope: { ids: ["p1"], project: "hidden binding", map: "hidden map" },
+		history: [
+			{ kind: "problem", question: "unrelated", askedAt: 1, targetIds: ["p1", "p2"] },
+			{ kind: "problem", question: "stale case", askedAt: 2, targetIds: ["p1"], stale: true },
+			{
+				kind: "problem",
+				question: "Which request survives?",
+				askedAt: 3,
+				topic: "Cache eviction",
+				targetIds: ["p1"],
+				mode: "discrimination",
+				surface: "cache trace",
+				mistake: "structural",
+				rung: 0,
+				outcome: "movedOn",
+				needsRetest: true,
+				solution: "hidden commitment",
+			},
+		],
+	};
+	await run(s, undefined, "Start practice. Only p1.");
+	const { data, raw, policy } = read();
+	assert.deepEqual(data.selectedIds, ["p1"]);
+	assert.equal(data.practiceRequest, "Start practice. Only p1.");
+	assert.doesNotMatch(policy, /Only p1/);
+	assert.equal(data.recent.length, 1);
+	assert.equal(data.recent[0].rung, 0);
+	assert.equal(data.recent[0].mistake, "structural");
+	assert.equal(data.recent[0].mode, "discrimination");
+	assert.equal(data.recent[0].needsRetest, true);
+	assert.doesNotMatch(raw, /hidden|unrelated|stale case|duplicate suppression|Stable identity|p2/);
+});
+
+test("practice diagnosis and assistance stay private to the coach; helper gets only visible clarification", async () => {
+	const { run, read } = fixture();
+	const s: LessonState = {
+		...start(),
+		phase: "practice",
+		pending: {
+			kind: "problem",
+			askedAt: 6,
+			openedAt: 3,
+			question: "Predict the output",
+			topic: "Hidden method",
+			mode: "composition",
+			surface: "hidden class",
+			clarification: "Give the final value only.",
+			hints: ["Check the inputs."],
+			rung: 0,
+			solution: "secret commitment",
+			awaitingConfidence: { answer: "secret proposal", person: "secret person" },
+			attempts: [
+				{ answer: "first try", feedback: "Check the transition.", verdict: "partial", mistake: "execution" },
+			],
+		},
+	};
+	await run(s, undefined, "secret proposal");
+	const { data, raw } = read();
+	assert.equal(data.open.attempts[0].mistake, "execution");
+	assert.equal(data.open.rung, 0);
+	assert.equal(data.open.awaitingConfidence, true);
+	assert.doesNotMatch(raw, /secret/);
+	const side = sidePrompt(s, 3);
+	assert.match(side, /Give the final value only/);
+	assert.doesNotMatch(side, /secret|hidden|execution|first try|Check the transition|composition/i);
+});
+
 test("returning to an open check preserves the assessment while retaining older code evidence", async () => {
 	const { run, read } = fixture();
 	const s = lesson();
@@ -175,6 +332,7 @@ test("returning to an open check preserves the assessment while retaining older 
 		s.history.push({ kind: "quiz", askedAt: 10 + i, question: `Case ${i}`, options: ["read", "write"], answer: "A" });
 	}
 	s.history.push({ kind: "quiz", askedAt: 18, question: "Which path?", feedback: "hidden repeated answer" });
+	s.history.push({ kind: "quiz", askedAt: 19, question: "WHICH   path!", answer: "hidden near repeat" });
 	await run(s);
 	const { data, policy, raw } = read();
 	assert.match(policy, /Preserve the open question/);

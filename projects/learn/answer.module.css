@@ -18,9 +18,15 @@
 	cursor: pointer;
 	white-space: pre-wrap;
 }
-.answer > summary {
+.answer > details > summary {
 	font-weight: 550;
 	font-size: 14px;
+	padding-block: 4px;
+}
+.answer > details:not([open]) > summary {
+	background: var(--tint);
+	border-radius: 8px;
+	padding-inline: 8px;
 }
 .question {
 	font-size: 14px;
@@ -97,7 +103,7 @@
 	margin-top: 6px;
 }
 .scale {
-	margin-inline-end: auto;
+	margin-top: 6px;
 }
 .scale span {
 	font-size: 0.94em;
@@ -119,8 +125,23 @@
 .answer .dismiss {
 	margin-inline-start: auto;
 }
+.replace {
+	margin-top: 6px;
+	background: var(--tint);
+	border-radius: 8px;
+	padding: 8px;
+}
+.replace > div:first-of-type {
+	margin-top: 4px;
+	white-space: pre-wrap;
+	max-height: 7em;
+	overflow: auto;
+}
 .hints {
 	margin-block: 5px;
+}
+.hints :where(li + li) {
+	border-top: 1px solid var(--edge);
 }
 .hints > ol,
 .trace ol {

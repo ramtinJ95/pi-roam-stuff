@@ -3,9 +3,10 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context, SIGN_IN_STORAGE, Workspace } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT as context, SIGN_IN_STORAGE, until, Workspace } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
-import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
+import { ThisDevice } from "@earendil-works/pi-roam/v1/environments";
+import { makeWorkspace, OneThing, Things } from "@earendil-works/pi-roam/v1/server";
 import { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
 import {
 	builtInPlugin,
@@ -14,6 +15,7 @@ import {
 	targetPath,
 	testHarness,
 	testServer,
+	within,
 } from "@earendil-works/pi-roam/v1/testing";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
 import { HeldThings } from "@earendil-works/pi-roam/v1/worker/harness";
@@ -33,7 +35,23 @@ const server = await testServer(
 );
 let browser, h, page;
 try {
-	h = await testHarness(server, { plugins: [root], settings: "agent thing" }, context);
+	const device = await server.host.root(async (ctx) => {
+		const one = await ctx.get(OneThing, { kind: ThisDevice.name });
+		return until(one.thing, (id) => id !== "", within("device", ctx));
+	}, context);
+	await writeFile(
+		`${sandbox}/cache.ts`,
+		"export function read(hit, expired) {\n // guard\n if(hit&&!expired)return hit;\n}",
+	);
+	h = await testHarness(
+		server,
+		{
+			plugins: [root, builtInPlugin("environments"), builtInPlugin("tools")],
+			settings: "agent thing",
+			location: { machine: device, folder: sandbox },
+		},
+		context,
+	);
 	const call = (name, args) =>
 		fauxAssistantMessage([fauxToolCall(`ramtin__learn__lesson__${name}`, args)], { stopReason: "toolUse" });
 	const run = async (args, message = "Teach me to trace a request.", tool) => {
@@ -215,10 +233,19 @@ try {
 		await page.locator("[data-learn-panel]").first().screenshot({ path: "dist/check.png" });
 	await page.setViewportSize({ width: 390, height: 844 });
 	await page.waitForFunction(() => document.querySelector("[data-learn-panel]")?.clientWidth < 390);
-	await page.getByText("B · Call origin", { exact: true }).first().click();
-	await page.getByText("Low", { exact: true }).first().click();
-	await page.getByText("A · Return immediately", { exact: true }).first().click();
-	await page.getByText("High", { exact: true }).first().click();
+	await page
+		.getByText(/· Call origin$/)
+		.first()
+		.click();
+	const slider = desk.getByRole("slider", { name: "Confidence probability" });
+	assert.equal(await slider.getAttribute("aria-valuetext"), "50%");
+	await slider.press("Home");
+	await page
+		.getByText(/· Return immediately$/)
+		.first()
+		.click();
+	await slider.press("End");
+	await slider.press("ArrowLeft");
 	await page.getByLabel("Reason", { exact: true }).first().fill("The guard runs first");
 	await desk.getByText("Ask aside").click();
 	await desk.getByText("Quote the open question").click();
@@ -232,17 +259,23 @@ try {
 	const form = page.locator("[data-learn-panel]").first();
 	if (process.env.LEARN_PREVIEW) await form.screenshot({ path: "dist/mobile.png" });
 	assert.equal(await form.getByRole("radio", { checked: true }).count(), 1);
-	assert.equal(await form.getByRole("button", { name: "Low", exact: true }).getAttribute("aria-pressed"), "false");
+	assert.equal(await slider.getAttribute("aria-valuetext"), "90%");
 	await page.getByRole("button", { name: "Draft answer", exact: true }).first().click();
 	await page.setViewportSize({ width: 1560, height: 960 });
 	await page.waitForFunction(() => document.querySelector("[data-learn-panel]")?.clientWidth > 390);
-	assert.match(await review.inputValue(), /^Return immediately\nReason: The guard runs first \(Confidence: high\)$/);
-	await page.getByText("B · Call origin", { exact: true }).first().click();
+	assert.match(await review.inputValue(), /^Return immediately\nReason: The guard runs first \(Confidence: 90%\)$/);
+	await page
+		.getByText(/· Call origin$/)
+		.first()
+		.click();
 	await page.getByRole("button", { name: "Draft answer", exact: true }).first().click();
-	assert.match(await review.inputValue(), /^Call origin\nReason: The guard runs first \(Confidence: high\)$/);
+	await form.getByText("Replace draft", { exact: true }).click();
+	assert.match(await review.inputValue(), /^Call origin\nReason: The guard runs first \(Confidence: 90%\)$/);
 	await desk.getByText("Dismiss", { exact: true }).first().click();
+	await form.getByText("Replace draft", { exact: true }).click();
 	assert.equal(await review.inputValue(), "Dismiss this question.");
 	await page.getByRole("button", { name: "Draft answer", exact: true }).first().click();
+	await form.getByText("Replace draft", { exact: true }).click();
 	const revised = await review.inputValue();
 	await sendDraft.click();
 	await desk
@@ -256,6 +289,7 @@ try {
 	);
 	const result = JSON.parse(JSON.parse(graded).result).history.at(-1);
 	assert.equal(result.selected, 2);
+	assert.equal(result.probability, 90);
 	assert.equal(result.verdict, "miss");
 	await desk.getByText("unfinished lesson", { exact: true }).first().waitFor();
 	console.log("Verified clean A to B redraft, dismissal and actual send without losing native text.");
@@ -329,12 +363,15 @@ try {
 			verification: "Read the guard",
 		},
 		feedback: "Check TTL",
+		mistake: "execution",
 		verdict: "partial",
 	});
 	await step({ revision: 9, action: "practice" });
 	await step({
 		revision: 10,
 		action: "problem",
+		surface: "Missing key",
+		mode: "recall",
 		topic: "Cache invalidation",
 		question: "Would a missing key call origin?",
 		solution: "Yes. A missing value falls through the guard.",
@@ -342,11 +379,16 @@ try {
 	assert.match(tutor.sections().get("learn") ?? "", /PRACTICE —/);
 	await step({
 		revision: 11,
-		action: "hint",
+		action: "attempt",
+		mistake: "discrimination",
 		answer: "No",
 		feedback: "Check what happens when the lookup yields nothing.",
 		verdict: "miss",
 	});
+	await form.getByLabel("Your answer").fill("I checked the lookup.");
+	await form.getByText("Hint", { exact: true }).click();
+	assert.match(await review.inputValue(), /Give me a hint.\nMy thinking: I checked the lookup\./);
+	await cancelDraft.click();
 	await page.getByText("End & show solution").first().click();
 	assert.equal(await review.inputValue(), "End practice and show the solution.");
 	await cancelDraft.click();
@@ -356,26 +398,38 @@ try {
 	await form.getByText("Draft answer", { exact: true }).click();
 	assert.equal(await review.inputValue(), "Yes (Confidence: medium)");
 	await cancelDraft.click();
-	await step({
-		revision: 12,
-		action: "conclude",
-		trace: {
-			revision: "demo",
-			scenario: "missing key",
-			evidence: "source",
-			hops: [{ at: "cache.ts:3", effect: "miss" }],
-			observable: "Origin called",
-			verification: "Guard read",
+	// The browser uses its own fixed-response provider. Verify delivery there,
+	// then replay that exact message to the scripted worker sharing this lesson.
+	await form.getByRole("button", { name: "Send answer", exact: true }).click();
+	const sent = desk.getByText("Yes (Confidence: medium)", { exact: true }).first();
+	await sent.waitFor();
+	await desk.getByText("ok", { exact: true }).nth(2).waitFor();
+	await step(
+		{
+			revision: 12,
+			action: "conclude",
+			trace: {
+				revision: "demo",
+				scenario: "missing key",
+				evidence: "source",
+				hops: [{ at: "cache.ts:3", effect: "miss" }],
+				observable: "Origin called",
+				verification: "Guard read",
+			},
+			answer: "Yes (Confidence: medium)",
+			feedback: "Correct branch",
+			verdict: "sound",
 		},
-		answer: "Yes (Confidence: medium)",
-		feedback: "Correct branch",
-		verdict: "sound",
-	});
+		await sent.innerText(),
+	);
 	await form
 		.locator("[data-worked-solution]")
 		.getByText(/A missing value falls through/)
 		.first()
 		.waitFor();
+	await form.getByText("Try a fresh case", { exact: true }).waitFor();
+	await desk.getByText("unfinished lesson", { exact: true }).first().waitFor();
+	console.log("Verified direct answer submission, independent retest and untouched native draft.");
 	const lookup = () => run({ query: "hit" }, undefined, "map");
 	const found = await lookup();
 	assert.match(found, /A hit skips the origin/);
@@ -442,6 +496,15 @@ try {
 	assert.match(await run({ path: "../not-allowed" }, undefined, "source"), /relative/);
 
 	assert.match(diff.text, /\+export function read.*cached/);
+	for (const args of [
+		{ action: "list" },
+		{ action: "find", query: "guard" },
+		{ action: "search", query: "cached", glob: "*.ts" },
+	]) {
+		const explored = await run(args, undefined, "explore");
+		assert.match(explored, /guard.ts/);
+	}
+	assert.doesNotMatch(await run({ action: "list", path: ".." }, undefined, "explore"), /guard.ts/);
 	h.respond([
 		fauxAssistantMessage(
 			[fauxToolCall("bash", { command: "echo should-not-run" }), fauxToolCall("codemode", { code: "return 1" })],
@@ -534,6 +597,7 @@ try {
 	await step({
 		revision: 8,
 		action: "explain",
+		solution: "A read without cache consults the origin.",
 		question: "What if no cache?",
 		lab: cacheLab,
 		visual,
@@ -586,6 +650,8 @@ try {
 	await example.getByText("Refresh from origin").waitFor();
 	await example.getByText("Fresh", { exact: true }).click();
 	assert.doesNotMatch(await example.innerText(), /Refresh from origin/);
+	assert.equal(await form.getByLabel("Your answer", { exact: true }).isVisible(), false);
+	await form.getByText("Check your understanding", { exact: true }).click();
 	await page.getByLabel("Your answer", { exact: true }).first().fill("Still cached");
 	assert.equal(await page.getByRole("button", { name: "Draft answer", exact: true }).first().isDisabled(), true);
 	await step({
@@ -606,7 +672,13 @@ try {
 	);
 	assert.match(ratingResult, /Still cached/);
 	assert.equal(JSON.parse(JSON.parse(ratingResult.slice(ratingResult.indexOf("{"))).result).cursor, 0);
-	await step({ revision: 11, action: "explain", question: "What if another caller changes the cache key?" });
+	await step({
+		revision: 11,
+		action: "explain",
+		solution: "Changing keys separates the entries.",
+		teaching: "Entries are looked up by key before checking their age.",
+		question: "What if another caller changes the cache key?",
+	});
 	const oldCheck = desk.locator("article details[data-learn-entry]").filter({ hasText: "What if no cache?" }).first();
 	await oldCheck.locator("summary").first().click();
 	const older = await oldCheck.getAttribute("data-learn-entry");
@@ -631,6 +703,8 @@ try {
 	);
 
 	assert.match(answer, /Source changed/);
+	assert.match(answer, /Still cached/);
+	assert.match(answer, /"stale"|stale/);
 	console.log("Verified private environment detected actual file edit before transfer credit.");
 	await page.getByText("Specialist tutors · Off", { exact: true }).first().waitFor();
 	await page.getByText("Enable specialists", { exact: true }).first().click();

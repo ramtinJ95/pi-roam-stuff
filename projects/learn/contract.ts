@@ -75,7 +75,14 @@ const Demo = obj({
 	title: short,
 	cases: arr(obj({ label: short, steps: arr(short, { min: 2, max: 6 }) }), { min: 2, max: 4 }),
 });
+const Mistake = oneOf("cue", "discrimination", "execution", "careless", "structural");
+const Mode = oneOf("recall", "discrimination", "composition");
+const Targets = arr(short, { min: 1, max: 12 });
 export const Step = obj({
+	mistake: opt(Mistake),
+	mode: opt(Mode),
+	surface: opt(short),
+	targetIds: opt(Targets),
 	demo: opt(Demo),
 	lab: opt(LabSpec),
 	visual: opt(VisualSpec),
@@ -102,6 +109,9 @@ export const Step = obj({
 		"evaluate",
 		"practice",
 		"problem",
+		"attempt",
+		"clarify",
+		"move_on",
 		"hint",
 		"reveal",
 		"conclude",
@@ -118,6 +128,7 @@ export const Step = obj({
 	basis: opt(body),
 	plan: opt(arr(short, { min: 1, max: 30 })),
 	answer: opt(body),
+	probability: opt(int({ min: 0, max: 100 })),
 	confidence: opt(oneOf("low", "medium", "high", "unknown")),
 	verdict: opt(oneOf("sound", "partial", "miss", "unsure")),
 	feedback: opt(body),
@@ -128,7 +139,7 @@ const read = words.message("read"),
 	write = words.message("write");
 export const Lesson = learn.thing("lesson", {
 	input: obj({ enhanced: opt(bool()) }),
-	version: 2,
+	version: 3,
 	make: { atLeast: editor },
 	state: { snapshot: Snapshot, ...recallState },
 	methods: {
@@ -179,10 +190,17 @@ export const Lesson = learn.thing("lesson", {
 			}),
 			int(),
 		),
-		clearDraft: method(obj({ revision }), int()),
+		clearDraft: method(obj({ revision, retry: opt(bool()), entry: opt(int({ min: 1 })) }), int()),
 		toggle: method(obj({ revision }), Snapshot),
 		advance: method(
-			obj({ step: Step, project: opt(short), entry: int({ min: 0 }), stamp: opt(body), invalid: opt(bool()) }),
+			obj({
+				step: Step,
+				scope: opt(obj({ ids: Targets, map: short, project: short })),
+				project: opt(short),
+				entry: int({ min: 0 }),
+				stamp: opt(body),
+				invalid: opt(bool()),
+			}),
 			Snapshot,
 		),
 	},
@@ -211,7 +229,7 @@ export const Lesson = learn.thing("lesson", {
 	},
 });
 export const Atlas = learn.thing("atlas", {
-	version: 2,
+	version: 3,
 	make: { atLeast: editor },
 	state: { snapshot: Snapshot, progress: Snapshot },
 	methods: {
@@ -229,10 +247,25 @@ export const Atlas = learn.thing("atlas", {
 					at: int({ min: 0 }),
 					topic: short,
 					kind: short,
-					outcome: oneOf("sound", "partial", "miss", "unsure", "revealed", "dismissed"),
+					outcome: oneOf("sound", "partial", "miss", "unsure", "revealed", "dismissed", "movedOn"),
+					probability: opt(int({ min: 0, max: 100 })),
 					confidence: oneOf("high", "medium", "low", "unknown"),
 					hints: int({ min: 0 }),
 					priorMistakes: opt(int({ min: 0 })),
+					mistake: opt(Mistake),
+					mode: opt(Mode),
+					surface: opt(short),
+					rung: opt(int({ min: 0, max: 5 })),
+					needsRetest: opt(bool()),
+					mistakeCounts: opt(
+						obj({
+							cue: int({ min: 0 }),
+							discrimination: int({ min: 0 }),
+							execution: int({ min: 0 }),
+							careless: int({ min: 0 }),
+							structural: int({ min: 0 }),
+						}),
+					),
 					revision: opt(short),
 				}),
 			}),

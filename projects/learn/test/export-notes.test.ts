@@ -125,6 +125,61 @@ it("keeps Vault metadata independent of the lesson title and distinguishes propo
 	assert.equal(vaultNote(start()).name, "Learning notes");
 });
 
+it("exports diagnoses and nudges apart from hints, with retest status but no skipped or pending keys", () => {
+	const question = { kind: "problem", askedAt: 1, question: "Why?", solution: "hidden key", correct: 2 };
+	const body = markdown({
+		...lesson,
+		planReason: "Start here.\n# injected",
+		history: [
+			{
+				...question,
+				mode: "composition",
+				surface: "<form>\n[[escape]]",
+				needsRetest: true,
+				outcome: "movedOn",
+				attempts: [
+					{
+						answer: "First",
+						feedback: "Review the premise",
+						verdict: "miss",
+						confidence: "high",
+						mistake: "structural",
+					},
+					{ answer: "Second", feedback: "Review the premise", verdict: "partial", mistake: "execution" },
+				],
+			},
+			{ askedAt: 2, kind: "quiz", question: "Which?", verdict: "miss", mistake: "discrimination" },
+			{ askedAt: 3, kind: "problem", question: "What?", outcome: "solvedWithHints", hints: ["First clue"], rung: 0 },
+			{
+				...question,
+				askedAt: 4,
+				kind: "predict",
+				question: "Still valid?",
+				stale: true,
+				answer: "Hold onto this reasoning",
+			},
+		],
+		pending: {
+			...question,
+			clarification: "By write I mean insert.",
+			attempts: [{ answer: "Uncertain", feedback: "Look for the cue.", verdict: "unsure", mistake: "cue" }],
+		},
+	});
+	assert.match(body, /Why this plan.*Start here.*Practice mode:.*composition.*Problem context:.*&lt;form&gt;/s);
+	assert.match(
+		body,
+		/First.*miss.*high.*structural.*Nudge.*Second.*partial.*execution.*Independent retest.*Moved on/s,
+	);
+	assert.equal(body.match(/Review the premise/g)?.length, 2);
+	assert.equal(body.match(/\*\*Hint /g)?.length, 1);
+	assert.match(
+		body,
+		/discrimination.*First clue.*R0.*Solved with hints.*Stale check.*Clarification.*Uncertain.*unsure.*cue/s,
+	);
+	assert.match(body, /Hold onto this reasoning/);
+	assert.doesNotMatch(body, /hidden key|Correct choice|^# injected|<form>|\[\[escape/m);
+});
+
 const folder = "/notes" as FolderPath;
 const files: Parameters<typeof saveNotes>[0] = {
 	folder: async () => folder,

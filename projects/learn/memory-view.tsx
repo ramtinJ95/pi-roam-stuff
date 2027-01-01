@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
 import css from "./learn.module.css";
-import { type Memory, type Review, review, reviewPrompt } from "./memory.ts";
+import { type Memory, type Review, repair, review, reviewPrompt } from "./memory.ts";
 
 function note(r: Review) {
+	if (r.outcome === "movedOn") return "Moved on without a solution";
+	if (r.outcome === "dismissed") return "Skipped after an attempt";
 	if (r.outcome === "miss" && r.confidence === "high") return "Confident miss";
 	if (r.outcome === "revealed") return "Solution shown";
 	if (r.weak && r.outcome === "sound") return "Check again without help";
@@ -10,6 +12,29 @@ function note(r: Review) {
 	if (r.outcome === "partial") return "Partial answer";
 	if (r.outcome === "unsure") return "Unsure";
 	return "Sound answer";
+}
+
+function diagnostics(r: Review) {
+	const breakdown = Object.entries(r.mistakeCounts ?? {})
+		.filter(([, count]) => count)
+		.map(([type, count]) => `${type} × ${count}`)
+		.join(" · ");
+	return (
+		<>
+			{r.needsRetest && (
+				<div>
+					<strong>Independent retest</strong> · {r.mode} · new example
+					{r.surface && ` (not “${r.surface}”)`}
+				</div>
+			)}
+			{r.mistake && r.weak && <div>Try next: {repair[r.mistake]}</div>}
+			{breakdown && (
+				<div>
+					<small>Past mistakes: {breakdown}</small>
+				</div>
+			)}
+		</>
+	);
 }
 
 function total(n: number, unit: string) {
@@ -37,7 +62,9 @@ export function MemoryView({ memory, draft }: { memory: Memory; draft: (text: st
 				else setCount(page);
 			}}
 		>
-			<summary>Project review · {due} due</summary>
+			<summary>
+				Project review · {due} due · {rows.filter((r) => r.needsRetest).length} to retest
+			</summary>
 			{rows.length ? (
 				<>
 					<small>Recent checks, not a mastery score. Review each practice request before sending.</small>
@@ -49,8 +76,11 @@ export function MemoryView({ memory, draft }: { memory: Memory; draft: (text: st
 								: new Date(r.dueAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}
 							<div>
 								{note(r)}
-								{r.confidence !== "unknown" && ` · ${r.confidence} confidence`}
+								{r.confidence !== "unknown" &&
+									` · ${r.probability !== undefined ? `${r.probability}%` : r.confidence} confidence`}
+								{r.rung !== undefined && ` · hint R${r.rung}`}
 							</div>
+							{diagnostics(r)}
 							<small>
 								{total(r.attempts, "check")} · {total(r.mistakes, "mistake")} · {total(r.hints, "hint")}
 								{r.revision && ` · last trace: ${r.revision}`}
@@ -73,7 +103,9 @@ export function MemoryView({ memory, draft }: { memory: Memory; draft: (text: st
 					)}
 				</>
 			) : (
-				<small>Answer a check with a topic to start a review schedule. Skipped checks don’t count.</small>
+				<small>
+					Answer a check with a topic to start a review schedule. Skipping without an attempt doesn’t count.
+				</small>
 			)}
 		</details>
 	);

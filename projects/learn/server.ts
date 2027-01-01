@@ -1,8 +1,9 @@
-import { callerKeyOf, defineFacet, sessionOf } from "@earendil-works/pi-roam/v1";
+import { callerKeyOf, defineFacet, sessionOf, Workspace } from "@earendil-works/pi-roam/v1";
 import { switchesValue } from "@earendil-works/pi-roam/v1/harness";
 import { Gives, thingServer } from "@earendil-works/pi-roam/v1/server";
 import { serveToolSwitches } from "@earendil-works/pi-roam/v1/server/harness";
 import { Atlas, Destination, Folder, Lesson, OPTIONS, Snapshot, TutorTools } from "./contract.ts";
+import { reviewDraft } from "./draft-review.ts";
 import { bindingMatches, invalidate } from "./evidence.ts";
 import { emptyGraph, merge, removeSource, retire, reverify } from "./graph.ts";
 import { advance, type LessonState, learnerView, revise, start } from "./lesson.ts";
@@ -194,7 +195,14 @@ export default defineFacet((host) => {
 							!entries.every((id) => s.passages?.some((p) => p.entry === id && p.queued))
 						)
 							return old;
-						if (s.draft) return old;
+						if (s.draft || new Set(entries).size !== entries.length) return old;
+						if (
+							batch &&
+							s.passages?.some(
+								(p) => entries.includes(p.entry) && p.project && p.project !== batch.binding?.project,
+							)
+						)
+							return old;
 						if ((batch && error) || (quarantine && !error)) throw new Error("Invalid extraction result.");
 						if (error)
 							return pack(
@@ -207,8 +215,13 @@ export default defineFacet((host) => {
 								},
 								old.revision,
 							);
-						const passages = s.passages?.map((p) => (entries.includes(p.entry) ? { ...p, queued: false } : p));
-						return pack({ ...s, passages, draft: batch, mapError: undefined }, old.revision);
+						const passages = s.passages?.map((p) =>
+							entries.includes(p.entry) ? { ...p, queued: false, error: undefined } : p,
+						);
+						return pack(
+							{ ...s, passages, draft: batch, draftEntries: batch ? entries : undefined, mapError: undefined },
+							old.revision,
+						);
 					}, ctx);
 					return data.value.value.revision;
 				},
@@ -219,9 +232,12 @@ export default defineFacet((host) => {
 					);
 					return data.value.value.revision;
 				},
-				clearDraft: async ({ revision }, ctx) => {
+				clearDraft: async ({ revision, retry, entry }, ctx) => {
+					if (retry && (caller.kind !== "person" || given.value[thing]?.depth !== 0))
+						throw new Error("Retry in the lesson's own session.");
+					const session = retry ? await ctx.get(Workspace, { workspace }) : undefined;
 					await data.update(
-						update(revision, (s) => ({ ...s, draft: s.drafts?.[0], drafts: s.drafts?.slice(1) })),
+						update(revision, (s) => reviewDraft(s, { retry, entry }, session?.info.value.parent ?? undefined)),
 						ctx,
 					);
 					return data.value.value.revision;
@@ -233,18 +249,18 @@ export default defineFacet((host) => {
 					);
 					return visible.value;
 				},
-				advance: async ({ step, entry, stamp, invalid, project }, ctx) => {
+				advance: async ({ step, entry, stamp, invalid, scope, project }, ctx) => {
 					requireTutor();
 					await data.update(
 						update(step.revision, (s) => {
 							if (s.waitAt !== undefined && entry <= s.waitAt)
 								throw new Error("Wait for a new learner message.");
-							if (invalid) return invalidate(s);
-							const next = advance(s, step, entry);
+							if (invalid) return invalidate(s, step, entry);
+							const next = advance(scope ? { ...s, scope } : s, step, entry);
 							if (
 								next.pending?.askedAt === entry ||
 								next.proposedAt === entry ||
-								["dismiss", "conclude", "reveal"].includes(step.action)
+								["dismiss", "move_on", "conclude", "reveal"].includes(step.action)
 							)
 								next.waitAt = entry;
 							const q = next.pending;

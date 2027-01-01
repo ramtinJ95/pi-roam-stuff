@@ -1,5 +1,6 @@
 import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 
+import "./upstream-build.mjs";
 import "./pdf-build.mjs";
 const dir = "dist/learn";
 await rm(dir, { recursive: true, force: true });
@@ -49,6 +50,9 @@ for (const name of [
 	"visual-view.tsx",
 	"visual-picker.tsx",
 	"visual.module.css",
+	"generated/learnharness-questions.ts",
+	"generated/learnharness-prompts.ts",
+	"generated/LEARNHARNESS-LICENSE",
 	"generated/pdf.js",
 	"generated/PDF-LICENSE",
 	"generated/pdf.d.ts",
@@ -83,7 +87,10 @@ for (const name of [
 	"constellation.module.css",
 	"learn.module.css",
 	"lesson.ts",
+	"practice.ts",
 	"evidence.ts",
+	"discovery.ts",
+	"draft-review.ts",
 	"COMPARISON.md",
 	"pedagogy.ts",
 	"graph.ts",

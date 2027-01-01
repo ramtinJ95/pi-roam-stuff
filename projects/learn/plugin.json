@@ -2,7 +2,7 @@
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "ramtin.learn",
 	"title": "Learn",
-	"version": "0.6.0",
+	"version": "0.7.0",
 	"description": "Switch between Work and a separate tutor, with code walkthroughs, practice and reasoning maps.",
 	"icon": "shapes",
 	"requires": ["pi.harness", "pi.transcript", "pi.sessions", "pi.markdown-documents", "pi.files", "pi.environments"]

@@ -1,10 +1,17 @@
-import { DISMISS, HINT, parseResponse, REVEAL } from "./answers.ts";
+import { DISMISS, HINT, MOVE_ON, parseResponse, REVEAL, UNSURE } from "./answers.ts";
 import type { Batch, Step } from "./contract.ts";
+import { isCorrect } from "./generated/learnharness-questions.ts";
 import { validateLab } from "./lab.ts";
+import { checkDemand, exposed, mistakeFor, nextRung, nudge, repair, repeated, retests } from "./practice.ts";
 import { sameLandmark, validateRoute } from "./route.ts";
 import { validateVisual } from "./visual.ts";
 export type Phase = "probe" | "teach" | "practice";
-export type Check = {
+export type Check = Pick<Step, "probability" | "mistake" | "mode" | "surface" | "targetIds"> & {
+	rung?: number;
+	clarification?: string;
+	stale?: boolean;
+	outcome?: "solved" | "solvedWithHints" | "surrendered" | "dismissed" | "movedOn";
+	needsRetest?: boolean;
 	askedAt: number;
 	openedAt?: number;
 	awaitingConfidence?: { answer: string; selected?: number; person: string };
@@ -17,7 +24,7 @@ export type Check = {
 	visual?: Step["visual"];
 	code?: boolean;
 	hints?: string[];
-	attempts?: (Pick<Step, "confidence" | "verdict"> & { answer: string; feedback: string })[];
+	attempts?: (Pick<Step, "confidence" | "verdict" | "mistake"> & { answer: string; feedback: string })[];
 	revealed?: boolean;
 	solution?: string;
 	correct?: number;
@@ -48,10 +55,14 @@ export type LessonState = {
 	goal: string;
 	goalStart?: number; // First history index eligible as evidence for this goal.
 	basis: string;
+	planReason?: string;
+	scope?: { project: string; map: string; ids: string[] };
 	plan: string[];
 	requires: number[][];
 	cursor: number;
 	draft?: Batch;
+	/** Journal entries acknowledged by the current automatic extraction. */
+	draftEntries?: number[];
 	drafts?: Batch[];
 	code?: boolean;
 	proposedAt?: number;
@@ -85,55 +96,54 @@ function validateTrace(trace: NonNullable<Step["trace"]>) {
 	}
 }
 
-function comparable(text: string) {
-	return text
-		.trim()
-		.replace(/\s+/g, " ")
-		.replace(/[?!.。？！]+$/, "")
-		.trim()
-		.toLowerCase();
-}
-
 function resolve(s: LessonState, q: Check, input: Step, entry: number): LessonState {
 	if (entry <= q.askedAt) throw new Error("Wait for a new learner message before resolving this question.");
-	const a = input.action;
-	if (a === "dismiss") {
-		const { solution: _solution, correct: _correct, awaitingConfidence: _waiting, ...rest } = q;
-		return { ...s, pending: undefined, history: [...s.history, { ...rest, dismissed: true }] };
-	}
-	const problem = q.kind === "problem";
-	if (problem ? !["hint", "reveal", "conclude"].includes(a) : a !== "evaluate")
-		throw new Error("Resolve the current question first.");
-	const feedback = requireText(input.feedback, "feedback");
-	const { confidence = "unknown", trace } = input;
-	if (a === "hint") {
-		if (input.solution || (q.solution && comparable(feedback) === comparable(q.solution)))
-			throw new Error("Give a nudge without revealing the solution.");
-		const hints = q.hints ?? [];
-		if (hints.some((h) => comparable(h) === comparable(feedback)))
-			throw new Error("Give a new hint, not a repeated one.");
-		const answer = input.answer?.trim();
-		const attempts = answer
-			? [...(q.attempts ?? []), { answer, feedback, confidence, verdict: input.verdict }]
-			: q.attempts;
-		// Consume this learner message: another hint or a conclusion needs another reply.
+	const a = input.action,
+		problem = q.kind === "problem";
+	if (a === "dismiss" || (a === "move_on" && problem)) {
+		const { solution: _solution, correct: _correct, awaitingConfidence: held, ...rest } = q;
+		const moved = a === "move_on";
+		const needsRetest = problem && !!(moved || q.needsRetest || q.attempts?.length || q.hints?.length);
 		return {
 			...s,
-			pending: { ...q, awaitingConfidence: undefined, askedAt: entry, hints: [...hints, feedback], attempts },
+			pending: undefined,
+			history: [
+				...s.history,
+				{
+					...rest,
+					answer: held?.answer,
+					selected: held?.selected,
+					resolvedAt: entry,
+					dismissed: !moved,
+					outcome: moved ? "movedOn" : "dismissed",
+					needsRetest,
+				},
+			],
 		};
 	}
+	if (problem ? !["attempt", "hint", "clarify", "reveal", "conclude"].includes(a) : a !== "evaluate")
+		throw new Error("Resolve the current question first.");
+	let feedback = requireText(input.feedback, "feedback");
+	const { confidence = "unknown", trace } = input;
+	if (a === "hint" || a === "attempt" || a === "clarify") return { ...s, pending: nudge(q, input, entry, feedback) };
 	const revealed = a === "reveal";
-	const answer = revealed ? undefined : requireText(input.answer, "learner answer");
+	const answer = revealed ? q.awaitingConfidence?.answer : requireText(input.answer, "learner answer");
 	let verdict: Step["verdict"] = revealed ? "unsure" : input.verdict;
 	if (problem && !revealed && verdict !== "sound")
-		throw new Error("Use hint for an incomplete attempt; conclude only on success.");
+		throw new Error("Use attempt for an incomplete claim, hint for a request; conclude only on success.");
 	let selected = input.selected;
+	let mismatch = false;
 	if (q.options && q.correct && answer) {
 		selected = parseResponse(answer, q).selected ?? selected;
 		if (selected !== undefined) {
 			if (!q.options[selected - 1]) throw new Error("Invalid choice");
-			if (selected !== q.correct) verdict = "miss";
-			else if (!verdict) verdict = "sound";
+			if (!isCorrect([selected - 1], [q.correct - 1])) {
+				mismatch = verdict === "sound" || !verdict;
+				verdict = "miss";
+				if (mismatch)
+					feedback =
+						"That choice does not match the committed answer. Check which condition distinguishes the alternatives.";
+			} else if (!verdict) verdict = "sound";
 		} else if (verdict === "sound") throw new Error("Specify the learner's selected option or use unsure.");
 	}
 	if ((s.code || q.code) && (problem || q.kind === "predict") && !trace)
@@ -143,6 +153,17 @@ function resolve(s: LessonState, q: Check, input: Step, entry: number): LessonSt
 		validateTrace(trace);
 	}
 	if (!verdict) throw new Error("Missing verdict");
+	const mistake = problem ? q.mistake : mismatch ? input.mistake : mistakeFor(verdict, input);
+	const needsRetest = problem
+		? !!(
+				q.needsRetest ||
+				q.attempts?.length ||
+				q.hints?.length ||
+				revealed ||
+				confidence === "unknown" ||
+				confidence === "low"
+			)
+		: undefined;
 	return {
 		...s,
 		pending: undefined,
@@ -154,11 +175,15 @@ function resolve(s: LessonState, q: Check, input: Step, entry: number): LessonSt
 				resolvedAt: entry,
 				answer,
 				feedback,
+				probability: input.probability,
 				confidence: revealed ? "unknown" : confidence,
 				verdict,
 				trace,
 				selected,
 				revealed: revealed || undefined,
+				mistake,
+				needsRetest,
+				outcome: !problem ? undefined : revealed ? "surrendered" : q.hints?.length ? "solvedWithHints" : "solved",
 			},
 		],
 	};
@@ -225,7 +250,11 @@ function proposeRoute(s: LessonState, input: Step, entry: number): LessonState {
 		: plan.map((_, i) => (changed < 0 || i < changed ? s.requires[i] : i ? [i] : []));
 	const next = changeRoute(s, plan, requires, s.code || input.code);
 	if (next === s) throw new Error("Refine only for a material plan change. Repair with a fresh check instead.");
-	return { ...next, proposedAt: entry, basis: first ? s.basis : requireText(input.basis, "reason for the change") };
+	return {
+		...next,
+		proposedAt: entry,
+		planReason: first ? undefined : requireText(input.basis, "reason for the change"),
+	};
 }
 
 export function advance(s: LessonState, input: Step, entry: number): LessonState {
@@ -259,6 +288,8 @@ export function advance(s: LessonState, input: Step, entry: number): LessonState
 			phase: "probe",
 			goal: "",
 			goalStart: s.history.length,
+			planReason: undefined,
+			scope: undefined,
 			basis: "",
 			plan: [],
 			requires: [],
@@ -285,7 +316,7 @@ export function advance(s: LessonState, input: Step, entry: number): LessonState
 	}
 	if (s.pending) return resolve(s, s.pending, input, entry);
 	if (a === "practice" && s.phase !== "practice") return { ...s, phase: "practice" };
-	if (a === "resume" && s.phase === "practice") return { ...s, phase: s.goal ? "teach" : "probe" };
+	if (a === "resume" && s.phase === "practice") return { ...s, scope: undefined, phase: s.goal ? "teach" : "probe" };
 	if (a === "probe_done") {
 		if (s.phase !== "probe") throw new Error("Not in probing.");
 		if (input.plan !== undefined || input.requires !== undefined)
@@ -325,35 +356,31 @@ export function advance(s: LessonState, input: Step, entry: number): LessonState
 		const prediction = predictionFor(s);
 		if (s.code && !prediction?.trace)
 			throw new Error("Resolve a prediction with a trace for this step before checking transfer.");
-		if (
-			(a === "quiz" || a === "explain") &&
-			!prediction &&
-			!input.teaching?.trim() &&
-			!s.history.some(
-				(h, i) => i >= (s.goalStart ?? 0) && h.topic === topic && h.epoch === s.epoch && h.teaching?.trim(),
-			)
-		)
-			throw new Error("Teach the inference before checking transfer; supply teaching or resolve a prediction.");
-		if (
-			s.history.some(
-				(h, i) => i >= (s.goalStart ?? 0) && !h.dismissed && comparable(h.question) === comparable(question),
-			)
-		)
+		if ((a === "quiz" || a === "explain") && !input.teaching?.trim())
+			throw new Error(
+				"Teach the inference before checking transfer. Include the explanation or repair in teaching.",
+			);
+		if (s.history.some((h, i) => i >= (s.goalStart ?? 0) && !h.dismissed && repeated(h.question, question)))
 			throw new Error("Check transfer with a different question.");
 	}
+	if ((a === "quiz" || a === "explain") && exposed(input, question))
+		throw new Error("Do not give the same case or solution in teaching. Choose a new transfer case.");
 	if (input.correct !== undefined && !input.options?.[input.correct - 1])
 		throw new Error("Correct must be a 1-based option number");
 	if (input.options && input.correct === undefined) throw new Error("Commit the correct option number before asking");
 	if (a === "problem" && !input.solution?.trim()) throw new Error("Commit a worked solution before posing a problem");
+	if (a === "problem") checkDemand(s, input, topic, question);
+	if ((a === "quiz" || a === "explain") && !input.solution?.trim())
+		throw new Error("Commit the reference solution and reasoning before the check.");
 	const options = input.options?.map((v) => requireText(v, "option"));
 	if (options && (!["predict", "quiz", "probe"].includes(a) || new Set(options).size !== options.length))
 		throw new Error("Use distinct choices for a probe or quiz");
 	if (
 		options?.some(
 			(o) =>
-				/[\r\n]|\(confidence:\s*(low|medium|high)\)$/i.test(o) ||
+				/[\r\n]|\(confidence:\s*(low|medium|high|100%|[0-9]{1,2}%)\)$/i.test(o) ||
 				/^side question:/i.test(o) ||
-				[HINT, REVEAL, DISMISS].includes(o),
+				[HINT, REVEAL, DISMISS, MOVE_ON, UNSURE].includes(o),
 		)
 	)
 		throw new Error("Use single-line choices without answer metadata or lesson commands.");
@@ -362,6 +389,11 @@ export function advance(s: LessonState, input: Step, entry: number): LessonState
 		code: s.code || (s.phase === "probe" && input.code) || undefined,
 		pending: {
 			openedAt: entry,
+			...(a === "problem" && {
+				mode: input.mode ?? "recall",
+				surface: input.surface?.trim(),
+				targetIds: input.targetIds,
+			}),
 			askedAt: entry,
 			epoch: s.epoch,
 			teaching: s.phase === "teach" && (a === "quiz" || a === "explain") ? input.teaching : undefined,
@@ -387,15 +419,24 @@ export function revise(s: LessonState, plan: string[], requires: number[][]) {
 export function learnerView(s: LessonState): LessonState {
 	const view = publicState(s);
 	const pending =
-		view.pending && s.phase !== "teach" ? { ...view.pending, topic: undefined, source: undefined } : view.pending;
+		view.pending && s.phase !== "teach"
+			? {
+					...view.pending,
+					topic: undefined,
+					source: undefined,
+					mode: undefined,
+					surface: undefined,
+					targetIds: undefined,
+				}
+			: view.pending;
 	const history = s.goal
 		? s.history
 		: s.history.map((item, i) => {
 				if (i < (s.goalStart ?? 0) || item.kind === "problem") return item;
 				const { correct: _correct, solution: _solution, topic: _topic, ...h } = item;
-				return { ...h, feedback: undefined, verdict: undefined };
+				return { ...h, feedback: undefined, verdict: undefined, mistake: undefined };
 			});
-	return { ...view, pending, history };
+	return { ...view, scope: pending ? undefined : view.scope, pending, history };
 }
 export function publicState(s: LessonState): LessonState {
 	if (!s.pending) return s;
@@ -410,10 +451,19 @@ function excerpt(text: string | undefined, limit = 240) {
 function evidence(h: LessonState["history"][number]) {
 	return {
 		kind: h.kind,
+		outcome: h.outcome,
+		mistake: h.mistake,
+		repair: h.mistake && repair[h.mistake],
+		stale: h.stale,
+		mode: h.mode,
+		surface: h.surface,
+		rung: h.rung,
+		needsRetest: h.needsRetest,
 		topic: h.topic,
 		question: excerpt(h.question),
 		verdict: h.verdict,
 		confidence: h.confidence,
+		probability: h.probability,
 		feedback: excerpt(h.feedback),
 		completionBasis: excerpt(h.completionBasis),
 		dismissed: h.dismissed,
@@ -428,6 +478,7 @@ function evidence(h: LessonState["history"][number]) {
 export function summary(s: LessonState) {
 	const { pending } = publicState(s);
 	const history = s.goalStart ? s.history.slice(s.goalStart) : s.history;
+	const due = retests(s);
 	const earlier = history.slice(0, -4);
 	const current = s.plan[s.cursor];
 	const prediction = predictionFor(s);
@@ -441,6 +492,8 @@ export function summary(s: LessonState) {
 	);
 	return {
 		...s,
+		retestCount: due.length,
+		retests: due.slice(0, 8),
 		figures: s.figures?.map(({ id, source, width, height }) => ({ id, source, width, height })),
 		passages: undefined,
 		passageAnchors: s.passages
@@ -451,10 +504,16 @@ export function summary(s: LessonState) {
 		pending: pending && {
 			...pending,
 			hintCount: pending.hints?.length,
+			nextRung: pending.kind === "problem" ? nextRung(pending) : undefined,
+			repair: pending.mistake && repair[pending.mistake],
 			hints: pending.hints?.slice(-3).map((h) => excerpt(h, 480)),
-			attempts: pending.attempts
-				?.slice(-2)
-				.map((a) => ({ answer: excerpt(a.answer, 480), verdict: a.verdict, confidence: a.confidence })),
+			attempts: pending.attempts?.slice(-2).map((a) => ({
+				answer: excerpt(a.answer, 480),
+				verdict: a.verdict,
+				confidence: a.confidence,
+				mistake: a.mistake,
+				feedback: excerpt(a.feedback),
+			})),
 		},
 		asides: s.asides?.slice(-2).map((a) => ({
 			...a,

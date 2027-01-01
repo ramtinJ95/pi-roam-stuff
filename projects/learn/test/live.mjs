@@ -36,7 +36,8 @@ try {
 			let phase = await tutor.phase();
 			const rounds = steps.map((step) => {
 				const tool = step.tool ?? "step";
-				if (!["step", "prepare", "map", "changes", "source"].includes(tool)) throw new Error("Unknown tool");
+				if (!["step", "prepare", "map", "changes", "explore", "source"].includes(tool))
+					throw new Error("Unknown tool");
 				const args = step.tool ? (step.args ?? {}) : step;
 				const name = tool === "step" ? phase : tool;
 				if (step.action === "probe_done") phase = "teach";
@@ -53,7 +54,7 @@ try {
 			const n = tutor.results().length;
 			h.respond([...rounds, fauxAssistantMessage([fauxText(reply)])]);
 			const result = await tutor.ask(learner, ctx);
-			const section = tutor.sections().get("learn") ?? "";
+			const section = [tutor.sections().get("learn_method"), tutor.sections().get("learn")].join("\n");
 			const [policy, state] = section.split("Lesson data: ");
 			if (policy !== last) {
 				console.log(policy);

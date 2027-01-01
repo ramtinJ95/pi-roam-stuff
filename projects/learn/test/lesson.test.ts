@@ -27,6 +27,7 @@ const propose = { action: "propose", plan: ["Expiry", "Invalidation"] } satisfie
 const complete = { action: "complete", basis: "Applied the expiry rule to a new case" } as const;
 const transfer = {
 	action: "explain",
+	solution: "Apply the expiry condition.",
 	teaching: "Expiry compares age against the lifetime.",
 	question: "What if TTL is negative?",
 } as const;
@@ -89,9 +90,14 @@ it("diff predictions and unconfident answers never count as a passed transfer ch
 	const explained = run(pred, hit);
 	assert.equal(explained.cursor, 0);
 	assert.throws(() => run(explained, complete), /transfer/);
-	const check = run(explained, { action: "explain", question: "What if fetch throws?" });
+	assert.throws(() => run(explained, { ...transfer, teaching: undefined }), /Teach the inference/);
+	const check = run(explained, { ...transfer, question: "What if fetch throws?" });
 	for (const grade of [
-		...(["miss", "unsure", "partial"] as const).map((verdict) => ({ ...hit, verdict })),
+		...(["miss", "unsure", "partial"] as const).map((verdict) => ({
+			...hit,
+			mistake: "structural" as const,
+			verdict,
+		})),
 		...(["low", "unknown", undefined] as const).map((confidence) => ({ ...hit, confidence })),
 	]) {
 		const checked = run(check, grade);
@@ -118,7 +124,7 @@ it("requires a reason to complete, and a fresh success after a weaker follow-up"
 	assert.equal(canComplete(second), false);
 	assert.throws(() => run(second, complete));
 	assert.throws(() => run(run(second, { action: "dismiss" }), complete), /transfer/);
-	const gap = run(second, { ...hit, verdict: "partial" });
+	const gap = run(second, { ...hit, mistake: "execution", verdict: "partial" });
 	assert.throws(() => run(gap, complete), /transfer/);
 	const repair = run(gap, {
 		...transfer,
@@ -142,6 +148,9 @@ it("practice doesn't advance or discard the lesson", () => {
 	const lesson = ready();
 	const problem = run(run(lesson, { action: "practice" }), {
 		action: "problem",
+		mode: "recall",
+		topic: "Branch",
+		surface: "Guard",
 		question: "Which branch fails?",
 		solution: "Check the hit branch.",
 	});
@@ -172,7 +181,12 @@ it("a draft is session-local, never overwrites another, and is not a grade", () 
 		batch: { claims: [{ key: "a", statement: "A returns.", source: "x:5" }], chains: [] },
 	};
 	assert.throws(() => run(start(), extract));
-	const q = run(ready(), { action: "quiz", teaching: "A miss goes to origin.", question: "What if it is missing?" });
+	const q = run(ready(), {
+		action: "quiz",
+		solution: "Look up at origin.",
+		teaching: "A miss goes to origin.",
+		question: "What if it is missing?",
+	});
 	const draft = run(q, extract);
 	assert.deepEqual(draft.pending, q.pending);
 	assert.throws(() => run(draft, extract));
@@ -202,7 +216,13 @@ it("a choice is precommitted, masked while open, and a wrong selection cannot ea
 });
 it("practice hides its worked solution until conclusion", () => {
 	const p = run(start(), { action: "practice" });
-	const q = { action: "problem" as const, question: "Trace a miss." };
+	const q = {
+		action: "problem" as const,
+		mode: "recall" as const,
+		topic: "Walkthrough",
+		surface: "Branch",
+		question: "Trace a miss.",
+	};
 	assert.throws(() => run(p, q));
 	const pending = run(p, { ...q, solution: "Fetch from origin" });
 	assert.equal(publicState(pending).pending?.solution, undefined);
@@ -225,6 +245,8 @@ it("requires a later agreement to the latest proposal, even after a practice det
 	const back = run(run(s, { action: "practice" }), { action: "resume" });
 	assert.throws(() => run(back, question), /agreement/);
 	const revised = run(back, { action: "refine", plan: ["Guard"], basis: "Shorter route" });
+	assert.equal(revised.basis, handoff.basis);
+	assert.equal(revised.planReason, "Shorter route");
 	assert.equal(revised.code, true);
 	assert.ok(revised.proposedAt && revised.proposedAt > s.proposedAt);
 	assert.throws(() => advance(revised, { revision: 0, action: "agree" }, s.proposedAt ?? 0), /Wait/);
@@ -237,18 +259,24 @@ it("requires a later agreement to the latest proposal, even after a practice det
 it("requires a traced prediction per code step and a fresh case for every transfer or repair", () => {
 	const s = ready(true);
 	const predict = { action: "predict", question: "Hit after expiry?" } as const;
-	const transfer = { action: "explain", question: "What changes for TTL zero?" } as const;
+	const transfer = {
+		action: "explain",
+		solution: "Apply the expiry condition.",
+		teaching: "Expired entries must be fetched again.",
+		question: "What changes for TTL zero?",
+	} as const;
 	for (const action of ["explain", "quiz", "recall"] as const)
 		assert.throws(() => run(s, { ...transfer, action }), /prediction/);
 	const pending = run(s, predict);
 	assert.throws(() => run(pending, hit), /trace/);
 	assert.throws(() => run(pending, { ...hit, trace: { ...trace, verification: " " } }), /verification/);
 	assert.throws(() => run(run(pending, { action: "dismiss" }), transfer), /prediction/);
-	const explained = run(pending, { ...hit, verdict: "miss", trace });
+	const explained = run(pending, { ...hit, mistake: "cue", verdict: "miss", trace });
 	assert.equal(explained.cursor, 0);
 	assert.throws(() => run(explained, { ...transfer, question: "  hit  after expiry! " }), /different/);
-	const repair = run(run(explained, transfer), { ...hit, verdict: "partial" });
+	const repair = run(run(explained, transfer), { ...hit, mistake: "execution", verdict: "partial" });
 	assert.throws(() => run(repair, transfer), /different/);
+	assert.throws(() => run(repair, { ...transfer, teaching: "", question: "New case?" }), /Teach the inference/);
 	const passed = run(run(run(repair, { ...transfer, question: "What if TTL is negative?" }), hit), complete);
 	assert.equal(passed.cursor, 1);
 	assert.throws(() => run(passed, { ...transfer, question: "Two writers?" }), /prediction/);
@@ -256,7 +284,9 @@ it("requires a traced prediction per code step and a fresh case for every transf
 
 const problem = {
 	action: "problem",
+	mode: "recall",
 	topic: "Cache misses",
+	surface: "Lookup",
 	question: "First effect of a miss?",
 	solution: "Fetch from origin.",
 } as const;
@@ -275,8 +305,15 @@ it("keeps hints and attempts on one open problem, guarding the solution across t
 		/Wait/,
 	);
 	assert.throws(() => run(first, hint), /new hint/);
-	const second = run(first, { ...hint, feedback: "Follow the false arm.", answer: "It returns.", verdict: "miss" });
-	assert.deepEqual(second.pending?.hints, [hint.feedback, "Follow the false arm."]);
+	const second = run(first, {
+		action: "attempt",
+		mistake: "discrimination",
+		feedback: "Follow the false arm.",
+		answer: "It returns.",
+		verdict: "miss",
+	});
+	assert.deepEqual(second.pending?.hints, [hint.feedback]);
+	assert.equal(second.pending?.rung, 0);
 	assert.equal(second.pending?.attempts?.[0].answer, "It returns.");
 	assert.equal(second.history.length, 0);
 	assert.equal(publicState(second).pending?.solution, undefined);
@@ -312,7 +349,12 @@ it("records reveal as assisted, not sound; code practice needs a trace on either
 });
 
 it("summarizes older evidence and current prediction without replaying the journal or answer keys", () => {
-	const s = run(run(ready(true), { action: "predict", question: "Hit?" }), { ...hit, trace, verdict: "miss" });
+	const s = run(run(ready(true), { action: "predict", question: "Hit?" }), {
+		...hit,
+		trace,
+		mistake: "execution",
+		verdict: "miss",
+	});
 	const missed = { ...s.history.at(-1)!, feedback: "x".repeat(4000), answer: "y".repeat(4000) };
 	const view = summary({ ...s, history: [...s.history, ...Array(100).fill(missed)] });
 	assert.equal(view.history.length, 4);
@@ -355,7 +397,10 @@ it("recall cannot pass; stale code evidence cannot be spent even if the topic is
 	]) {
 		assert.notEqual(edited.epoch, checked.epoch);
 		assert.throws(() => run(edited, complete), /transfer/);
-		assert.throws(() => run(edited, { action: "explain", question: "New case?" }), /prediction/);
+		assert.throws(
+			() => run(edited, { action: "explain", solution: "Apply the expiry condition.", question: "New case?" }),
+			/prediction/,
+		);
 	}
 });
 
@@ -488,10 +533,16 @@ it("interactive examples accompany teaching, never probe, prediction or practice
 	assert.throws(() => run(start(), { ...sample, action: "probe" }), /Demonstrations/);
 	assert.throws(() => run(ready(), { ...sample, action: "predict" }), /Demonstrations/);
 	assert.throws(
-		() => run(ready(), { ...sample, action: "explain", demo: { ...demo, cases: [demo.cases[0], demo.cases[0]] } }),
+		() =>
+			run(ready(), {
+				...sample,
+				action: "explain",
+				solution: "Apply the expiry condition.",
+				demo: { ...demo, cases: [demo.cases[0], demo.cases[0]] },
+			}),
 		/different/,
 	);
-	const asked = run(ready(), { action: "explain", ...sample });
+	const asked = run(ready(), { action: "explain", solution: "Apply the expiry condition.", ...sample });
 	assert.deepEqual(learnerView(asked).pending?.demo, demo);
 	assert.deepEqual(run(asked, hit).history.at(-1)?.demo, demo);
 });

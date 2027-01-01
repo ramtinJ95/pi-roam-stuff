@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { advance, start } from "../lesson.ts";
+import { type Check, start } from "../lesson.ts";
 import { compact, emptyMemory, eventFor, type ReviewEvent, record, review, reviewPrompt } from "../memory.ts";
 
 const hour = 3_600_000;
@@ -66,32 +66,64 @@ it("projects only labelled resolution metadata, including mistakes before hints"
 	assert.equal(row.dueAt, 123 + hour / 6);
 });
 
-it("keeps practice hints out of the log until a conclusion or reveal", () => {
-	const practice = advance(start(), { revision: 0, action: "practice" }, 1);
-	const problem = advance(
-		practice,
-		{ revision: 1, action: "problem", topic: "Eviction", question: "What leaves?", solution: "Oldest" },
-		2,
-	);
-	const hinted = advance(
-		problem,
-		{ revision: 2, action: "hint", answer: "Latest", verdict: "miss", feedback: "Check insertion order" },
-		3,
-	);
-	assert.equal(eventFor(hinted, "s", 3, 10), undefined);
-	const solved = advance(
-		hinted,
-		{ revision: 3, action: "conclude", verdict: "sound", answer: "Oldest", confidence: "high", feedback: "Yes" },
-		4,
-	);
-	const event = eventFor(solved, "s", 4, 20);
+it("keeps all five diagnoses but no transcript, including attempts before a solve or abandonment", () => {
+	const pending: Check = {
+		kind: "problem",
+		topic: "Eviction",
+		askedAt: 8,
+		mode: "composition",
+		surface: " cache  writes ",
+		question: "private question",
+		solution: "private key",
+		clarification: "private aside",
+		hints: ["private hint"],
+		rung: 0,
+		attempts: (["cue", "structural", "execution", "discrimination", "careless", "execution"] as const).map(
+			(mistake) => ({
+				answer: "private answer",
+				feedback: "private nudge",
+				mistake,
+				verdict: mistake === "cue" ? "unsure" : "miss",
+			}),
+		),
+	};
+	assert.equal(eventFor({ ...start(), pending }, "s", 8, 10), undefined);
+	const solved = {
+		...start(),
+		history: [
+			{
+				...pending,
+				mistake: "execution" as const,
+				outcome: "solvedWithHints" as const,
+				verdict: "sound" as const,
+				confidence: "high" as const,
+			},
+		],
+	};
+	const event = eventFor(solved, "s", 9, 20);
 	assert.ok(event);
-	const [row] = review(record(emptyMemory(), event), 20);
-	assert.equal(row.mistakes, 1);
+	assert.equal(event.rung, 0);
+	assert.equal(event.surface, "cache writes");
+	assert.equal(event.needsRetest, true);
+	assert.equal(event.mistake, "structural");
+	assert.deepEqual(event.mistakeCounts, { cue: 1, structural: 1, execution: 2, discrimination: 1, careless: 1 });
+	const [row] = compact(record(emptyMemory(), event), 20);
+	assert.doesNotMatch(JSON.stringify({ event, row }), /private/);
+	assert.equal(row.mistakes, 6);
 	assert.equal(row.hints, 1);
 	assert.equal(row.weak, true);
-	const revealed = advance(hinted, { revision: 3, action: "reveal", feedback: "Oldest" }, 4);
-	assert.equal(eventFor(revealed, "s", 4, 20)?.outcome, "revealed");
+	assert.equal(row.mode, "composition");
+	assert.match(reviewPrompt(row), /composition.*without hints.*cache writes.*prerequisite/);
+	for (const outcome of ["surrendered", "movedOn", "dismissed"] as const) {
+		const e = eventFor({ ...start(), history: [{ ...pending, outcome }] }, "s", 9, 20);
+		assert.ok(e);
+		assert.equal(e.outcome, outcome === "surrendered" ? "revealed" : outcome);
+		assert.equal(review(memory(e), 20)[0].mistakes, 6);
+	}
+	assert.equal(
+		eventFor({ ...start(), history: [{ ...pending, stale: true, verdict: "sound" }] }, "s", 9, 20),
+		undefined,
+	);
 });
 
 it("is immutable, session-aware and idempotent on retries; late arrivals replay chronologically", () => {
@@ -115,6 +147,103 @@ it("dismissals neither create review work nor overwrite earlier evidence", () =>
 	assert.deepEqual(
 		review(memory({ outcome: "miss" }, { outcome: "dismissed", at: day }), day),
 		review(memory({ outcome: "miss" }), day),
+	);
+});
+
+it("keeps a labelled assessment diagnosis through recall, then spaces clean recall-mode practice", () => {
+	const question = {
+		kind: "quiz",
+		topic: "Eviction",
+		askedAt: 1,
+		question: "Which rule?",
+		confidence: "high",
+		verdict: "miss",
+		mistake: "discrimination",
+	} as const;
+	const e = eventFor({ ...start(), history: [question] }, "s", 2, 0);
+	assert.ok(e);
+	assert.equal(e.mistakeCounts?.discrimination, 1);
+	const [weak] = review(memory(e, { kind: "recall" }), 0);
+	assert.equal(weak.weak, true);
+	assert.equal(weak.mistake, "discrimination");
+	assert.match(reviewPrompt(weak), /Contrast two/);
+	const [transfer] = review(memory(e, { mode: "recall", surface: "cache read" }), 0);
+	assert.equal(transfer.weak, false);
+	assert.equal(transfer.dueAt, day);
+	assert.equal(transfer.mistakes, 1);
+	assert.equal(transfer.mistakeCounts?.discrimination, 1);
+});
+
+it("requires a fresh unaided practice transfer, not easier checks or repeat surfaces", () => {
+	const miss = {
+		mode: "composition",
+		surface: "First case",
+		outcome: "movedOn",
+		priorMistakes: 1,
+		mistake: "structural",
+	} as const;
+	const fresh = { mode: "composition", surface: "Second case", at: day } as const;
+	for (const wrong of [
+		{ kind: "probe" },
+		{ kind: "quiz" },
+		{ kind: "explain" },
+		{ kind: "recall" },
+		{ kind: "predict" },
+		{ mode: "recall" },
+		{ mode: "discrimination" },
+		{ rung: 0 },
+		{ hints: 1 },
+		{ priorMistakes: 1 },
+		{ needsRetest: true },
+		{ confidence: "unknown" },
+		{ confidence: "low" },
+		{ surface: undefined },
+		{ surface: " FIRST   Case! " },
+	] as const) {
+		const m = memory(miss, { ...fresh, ...wrong });
+		const [r] = review(m, 2 * day);
+		assert.equal(r.needsRetest, true, JSON.stringify(wrong));
+		assert.equal(r.weak, true);
+		assert.equal(r.intervalDays, 0);
+		assert.equal(r.mode, "composition");
+		assert.equal(r.mistake, "structural");
+	}
+	const [clean] = review(memory(miss, { ...fresh, confidence: "medium" }), day);
+	assert.equal(clean.needsRetest, false);
+	assert.equal(clean.weak, false);
+	assert.equal(clean.dueAt, 2 * day);
+	assert.equal(clean.mistake, undefined);
+	assert.equal(clean.mistakeCounts?.structural, 1);
+});
+
+it("retains concurrent modes, counts and failed surfaces across sessions, prioritizing structural repairs", () => {
+	const m = memory(
+		{ topic: "Other", outcome: "miss" },
+		{ mode: "composition", surface: "A", outcome: "miss", mistake: "structural" },
+		{ mode: "composition", surface: "B", outcome: "partial", mistake: "careless" },
+		{ mode: "discrimination", surface: "A", outcome: "miss", mistake: "discrimination" },
+		{ mode: "composition", surface: "A" },
+		{ kind: "probe", outcome: "miss", mistake: "cue" },
+	);
+	const [first] = compact(m, day);
+	assert.equal(first.mode, "composition");
+	assert.equal(first.mistake, "structural");
+	assert.equal(first.mistakes, 4);
+	assert.deepEqual(first.mistakeCounts, { structural: 1, careless: 1, discrimination: 1, cue: 1, execution: 0 });
+	const second = record(JSON.parse(JSON.stringify(m)), {
+		...base,
+		id: "new-session:1",
+		at: day,
+		mode: "composition",
+		surface: "C",
+	});
+	const unresolved = review(second, day).find((r) => r.topic === base.topic);
+	assert.equal(unresolved?.mode, "discrimination");
+	assert.equal(unresolved?.needsRetest, true);
+	const done = record(second, { ...base, id: "new-session:2", at: day, mode: "discrimination", surface: "B" });
+	assert.deepEqual(
+		compact(done, day).map((r) => r.topic),
+		["Other"],
 	);
 });
 
@@ -183,4 +312,12 @@ it("bounds the persisted log and model context", () => {
 	assert.equal(m.events.length, 1024);
 	assert.equal(m.events[0].at, 6);
 	assert.equal(compact(m, day * 2).length, 6);
+});
+
+it("does not turn a declined guess into a careless mistake or an invented confidence", () => {
+	const [gap] = review(memory({ kind: "quiz", outcome: "unsure", confidence: "unknown" }), 0);
+	assert.equal(gap.mistakes, 0);
+	assert.equal(gap.weak, true);
+	assert.equal(gap.mistake, undefined);
+	assert.equal(gap.probability, undefined);
 });

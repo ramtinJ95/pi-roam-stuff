@@ -1,6 +1,6 @@
 {
 	"name": "ramtin-learn",
-	"version": "0.6.0",
+	"version": "0.7.0",
 	"private": true,
 	"type": "module",
 	"keywords": [
@@ -22,7 +22,8 @@
 		"typescript": "7.1.1-rc"
 	},
 	"scripts": {
-		"precheck": "node pdf-build.mjs",
+		"upstream": "node upstream-build.mjs --fetch",
+		"precheck": "node upstream-build.mjs && node pdf-build.mjs",
 		"check": "tsc -p . && pi-roam plugin check .",
 		"test": "node --import @earendil-works/pi-roam/v1/testing/register --test \"test/*.test.ts\" \"test/*.test.mjs\"",
 		"smoke": "node --import @earendil-works/pi-roam/v1/testing/register test/roam.mjs",

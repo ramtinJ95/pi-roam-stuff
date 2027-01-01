@@ -6,6 +6,7 @@ import { type EntryRecord, plugin, useAction, useHeld, useMe, usePageSlot } from
 import { CommandScopeProvider, useOverlayCommandScope } from "@earendil-works/pi-roam/v1/web/kit";
 import { Composer, type ComposerHandle, Transcript, TranscriptDock } from "@earendil-works/pi-roam/v1/web/transcript";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { displayChoices } from "./answers.ts";
 import { Studio } from "./contract.ts";
 import { type Citation, cite, exampleTitle, type Line, numberOf } from "./desk.ts";
 import { DeskActions } from "./desk-experiment.tsx";
@@ -75,7 +76,13 @@ type Props = {
 	lesson: string;
 	s: LessonState;
 	selected: string;
-	panel: (draft: (text: string) => void, openAside: () => void, reviewing: boolean) => ReactNode;
+	panel: (
+		draft: (text: string) => void,
+		openAside: () => void,
+		reviewing: boolean,
+		waiting: boolean,
+		send?: (text: string) => Promise<void>,
+	) => ReactNode;
 };
 export function StudioRoom(p: Props) {
 	const link = useHeld(Studio, { session: p.session }, empty);
@@ -170,6 +177,7 @@ function Desk(p: DeskProps) {
 	const {
 		content,
 		draft: reviewTutor,
+		sendAnswer,
 		append,
 		reviewing,
 		writes,
@@ -306,7 +314,10 @@ function Desk(p: DeskProps) {
 							<strong>Question · #{numberOf(preview)}</strong>
 							<Rich field="Teaching" text={preview.teaching} />
 							<Rich field="Question" text={preview.question} />
-							{preview.options?.map((option, i) => (
+							{displayChoices(
+								preview,
+								`${lesson}:${preview === s.pending ? s.history.length : s.history.indexOf(preview)}`,
+							).map(({ text: option }, i) => (
 								<Rich key={option} text={`${String.fromCharCode(65 + i)} · ${option}`} />
 							))}
 							<div className={css.choices}>
@@ -402,7 +413,7 @@ function Desk(p: DeskProps) {
 					</section>
 					{writes ? (
 						<DeskActions.Provider value={{ open: openExample, discuss: (at) => choose({ at }) }}>
-							{panel(draft, openSide, reviewing)}
+							{panel(draft, openSide, reviewing, !!waiting, sendAnswer)}
 						</DeskActions.Provider>
 					) : (
 						<p>{loading ? "Opening conversation…" : "Sending is unavailable."}</p>
@@ -515,6 +526,22 @@ function useChat(
 			: busy
 				? "Wait for the current response to finish."
 				: undefined;
+	// Retry an uncertain direct submission with the same id. Never read or
+	// overwrite the native composer, side conversation or editable draft.
+	const direct = useRef<Draft | undefined>(undefined);
+	async function sendNow(text: string) {
+		if (!sender || mode !== "tutor" || !s.pending || !writes || reason || message || waiting || !text.trim())
+			throw new Error(reason ?? "Wait for the tutor or finish the draft first.");
+		const previous = direct.current;
+		const requestId = previous?.at === at && previous.text === text ? previous.requestId : uuidv7();
+		direct.current = { at, text, requestId };
+		const result = await submit.run((ctx) =>
+			sender.submit({ parts: [text], to: "agent", whenBusy: "followUp", requestId }, ctx),
+		);
+		if (result.kind !== "done")
+			throw new Error(result.kind === "failed" ? result.error : "Another message is being sent.");
+	}
+	const sendAnswer = mode === "tutor" && writes && !reason && !message && s.pending ? sendNow : undefined;
 	async function sendDraft() {
 		if (!sender || !message?.text.trim() || reason || waiting) return;
 		const { text, requestId } = message;
@@ -621,5 +648,14 @@ function useChat(
 			)}
 		</>
 	);
-	return { writes, content, reviewing: !!message, draft, append, waiting, loading: feed.kind === "loading" };
+	return {
+		writes,
+		content,
+		sendAnswer,
+		reviewing: !!message,
+		draft,
+		append,
+		waiting,
+		loading: feed.kind === "loading",
+	};
 }

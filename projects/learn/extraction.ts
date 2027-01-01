@@ -161,6 +161,7 @@ export function extractionHook(opts: Options) {
 						const graph = opts.graph();
 						if (!graph) return;
 						const ref = (await api.snapshot(AgentDoc, api.conversationId, ctx))?.model;
+						if (!live()) return;
 						const model = ref && api.models.getModel(ref.provider, ref.modelId);
 						if (!model) {
 							await opts.error(

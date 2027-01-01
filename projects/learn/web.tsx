@@ -31,7 +31,7 @@ import { Constellation } from "./constellation.tsx";
 import { Atlas, AtlasView, Folder, FolderView, Lesson, LessonView, OPTIONS, TutorTools } from "./contract.ts";
 import { OpenExperiment, ReopenDiscussion } from "./desk-experiment.tsx";
 import { FolderViewPage, useDestination } from "./destination.tsx";
-import { bindingMatches } from "./evidence.ts";
+import { type DraftAction, draftStatus } from "./draft-review.ts";
 import { Figures } from "./experiment.tsx";
 import { vaultNote } from "./export.ts";
 import { ExportLesson } from "./export-view.tsx";
@@ -43,6 +43,7 @@ import { MapManagement } from "./map-management.tsx";
 import type { Memory } from "./memory.ts";
 import { MemoryView } from "./memory-view.tsx";
 import { learn, words } from "./plugin.ts";
+import { freshRequest, retests } from "./practice.ts";
 import { Rich } from "./rich.tsx";
 import { RouteView } from "./route-view.tsx";
 import studio from "./studio.module.css";
@@ -151,9 +152,11 @@ function Learn({ workspace }: { workspace: SessionId }) {
 								lesson={id}
 								selected={selection}
 								s={s}
-								panel={(draft, openAside, reviewing) => (
+								panel={(draft, openAside, reviewing, waiting, send) => (
 									<Coach
 										reviewing={reviewing}
+										waiting={waiting}
+										send={send}
 										workspace={workspace}
 										draft={draft}
 										openAside={openAside}
@@ -180,6 +183,8 @@ function Learn({ workspace }: { workspace: SessionId }) {
 }
 function Coach({
 	reviewing,
+	waiting,
+	send,
 	workspace,
 	draft,
 	openAside,
@@ -197,6 +202,8 @@ function Coach({
 	id: IdOf<typeof Lesson>;
 	s: LessonState;
 	reviewing: boolean;
+	waiting: boolean;
+	send?: (text: string) => Promise<void>;
 	destination: ReturnType<typeof useDestination>;
 }) {
 	const hold = useThing(Lesson, workspace, id, READ);
@@ -207,6 +214,7 @@ function Coach({
 		snap = held?.data.snapshot;
 	const study = useStudyTools(workspace, id);
 	const q = s.pending;
+	const due = retests(s);
 	const previous = s.history.length > (s.goalStart ?? 0) ? s.history.at(-1) : undefined;
 	const lastTrace = s.history.findLast((h) => h.trace)?.trace;
 	return (
@@ -270,6 +278,7 @@ function Coach({
 			)}
 			{s.phase === "teach" && s.proposedAt !== undefined && (
 				<section className={css.box}>
+					{s.planReason && <Rich field="Route change" text={s.planReason} />}
 					<strong>Proposed route · {s.code ? "Code walkthrough" : "Lesson"}</strong>
 					<ol start={s.cursor + 1}>
 						{s.plan.slice(s.cursor).map((p, i) => (
@@ -298,9 +307,31 @@ function Coach({
 					{previous.feedback !== previous.solution && <Rich text={previous.solution} />}
 				</section>
 			)}
+			{!q && s.phase === "practice" && !!due.length && (
+				<div className={css.line}>
+					<span>
+						{due.length} independent {due.length === 1 ? "retest" : "retests"} pending
+					</span>
+					<button type="button" disabled={reviewing || waiting} onClick={() => draft(freshRequest)}>
+						Try a fresh case
+					</button>
+				</div>
+			)}
+			{previous?.stale && (
+				<output>
+					Source changed. Your last answer is saved but ungraded. Check the current code before trying again.
+				</output>
+			)}
 			{q ? (
 				<div data-learn-entry={q.openedAt ?? q.askedAt}>
-					<AnswerView lesson={`${id}:${s.history.length}`} pending={q} draft={draft} />
+					<AnswerView
+						waiting={waiting}
+						reviewing={reviewing}
+						send={send}
+						lesson={`${id}:${s.history.length}`}
+						pending={q}
+						draft={draft}
+					/>
 				</div>
 			) : (
 				!s.goal &&
@@ -345,26 +376,20 @@ function Coach({
 					<TraceView trace={lastTrace} expanded />
 				</details>
 			)}
-			{s.passages?.some((p) => p.queued) && (
-				<small>
-					{s.passages.filter((p) => p.queued).length} passages queued for extraction
-					{s.draft ? " · Review the current draft first." : ""}
-				</small>
-			)}
-			{s.drafts?.length ? <small>{s.drafts.length} more drafts waiting</small> : null}
 			{place.kind === "ready" && place.held.data.info.parent && (
 				<MapControl
 					key={place.held.data.info.parent}
 					extract={study.extract}
 					blocked={!!q || s.proposedAt !== undefined}
 					parent={place.held.data.info.parent}
-					draft={s.draft}
+					s={s}
+					busy={action.pending}
 					insert={draft}
 					clear={
 						edit && snap
-							? async () => {
-									await action.run((ctx) => edit.clearDraft({ revision: snap.revision }, ctx));
-								}
+							? async (decision) =>
+									(await action.run((ctx) => edit.clearDraft({ revision: snap.revision, ...decision }, ctx)))
+										.kind === "done"
 							: undefined
 					}
 				/>
@@ -388,47 +413,39 @@ function Coach({
 					</button>
 				</div>
 			)}
-			{s.mapError && <output>{s.mapError}</output>}
+			{s.mapError && !s.passages?.some((p) => p.error === s.mapError) && <output>{s.mapError}</output>}
 			{action.error && <small role="alert">{action.error}</small>}
 		</div>
 	);
 }
-function MapControl({
-	parent,
-	extract,
-	blocked,
-	insert,
-	draft,
-	clear,
-}: {
+type MapProps = {
 	parent: WorkspaceId;
 	extract: ReturnType<typeof useStudyTools>["extract"];
 	blocked: boolean;
 	insert: (text: string) => void;
-	draft: LessonState["draft"];
-	clear?: (() => Promise<void>) | undefined;
-}) {
+	s: LessonState;
+	busy: boolean;
+	clear?: ((decision?: DraftAction) => Promise<boolean>) | undefined;
+};
+function MapControl(props: MapProps) {
+	const { parent, s, clear, busy } = props;
 	const space = useWorkspace(parent, MAKES);
 	const info = space.kind === "ready" ? space.held.data.info : undefined;
 	if (space.kind !== "ready") return null;
 	if (info?.kind !== "pi.coding.project")
-		return draft && clear ? (
-			<button type="button" onClick={() => void clear()}>
-				Discard local draft (no project)
-			</button>
-		) : null;
-	return (
-		<ProjectMap
-			extract={extract}
-			blocked={blocked}
-			parent={parent}
-			name={info.name}
-			insert={insert}
-			draft={draft}
-			clear={clear}
-			canMake={mayMake(space.held.data.makes, Atlas)}
-		/>
-	);
+		return (
+			<>
+				{(s.draft || s.passages?.some((p) => p.queued || p.error)) && (
+					<small>Map extraction paused. Return to the original project to continue.</small>
+				)}
+				{s.draft && clear && (
+					<button type="button" disabled={busy} onClick={() => void clear()}>
+						Discard local draft (no project)
+					</button>
+				)}
+			</>
+		);
+	return <ProjectMap {...props} name={info.name} canMake={mayMake(space.held.data.makes, Atlas)} />;
 }
 function ProjectMap({
 	parent,
@@ -436,17 +453,12 @@ function ProjectMap({
 	blocked,
 	insert,
 	name,
-	draft,
+	s,
+	busy,
 	clear,
 	canMake,
-}: {
-	parent: WorkspaceId;
-	extract: ReturnType<typeof useStudyTools>["extract"];
-	blocked: boolean;
-	insert: (text: string) => void;
+}: MapProps & {
 	name: string;
-	draft: LessonState["draft"];
-	clear?: (() => Promise<void>) | undefined;
 	canMake: boolean;
 }) {
 	const things = useThings(parent, { kind: Atlas }),
@@ -462,14 +474,67 @@ function ProjectMap({
 	const memory: Memory | null = held ? JSON.parse(held.data.progress.json) : null;
 	if (things.kind !== "ready") return null;
 	const graph: Graph | undefined = held ? JSON.parse(held.data.snapshot.json) : undefined;
-	const stale = draft && held && id && !bindingMatches(draft, parent, id, held.data.snapshot.revision);
+	const { draft } = s;
+	const { stale, moved, origins, queued, skipped, other } = draftStatus(s, parent, id, held?.data.snapshot.revision);
+	// A stale ID may denote a completely different proposition in this map.
+	const reviewed = stale ? undefined : graph;
+	const pending = busy || action.pending;
 	const statement = (key: string) =>
-		draft?.claims.find((c) => c.key === key)?.statement ?? graph?.nodes.find((n) => n.id === key)?.statement ?? key;
+		draft?.claims.find((c) => c.key === key)?.statement ??
+		reviewed?.nodes.find((n) => n.id === key)?.statement ??
+		key;
 	return (
 		<details className={css.map}>
 			<summary>
-				{draft ? `Review map draft · ${draft.claims.length}` : "Project map"} · {name}
+				{draft
+					? `Review map draft · ${draft.claims.length} claim${draft.claims.length === 1 ? "" : "s"}`
+					: "Project map"}{" "}
+				· {name}
+				{stale && " · Out of date"}
+				{queued > 0 && ` · ${queued} queued for extraction`}
+				{skipped.length > 0 && ` · ${skipped.length} skipped`}
+				{!s.enhanced && (queued > 0 || skipped.length > 0) && " · Paused"}
+				{other > 0 && ` · ${other} outside this project`}
 			</summary>
+			{s.drafts?.length ? <small>{s.drafts.length} more drafts waiting</small> : null}
+			{other > 0 && (
+				<p>Passages from outside this project stay in the journal. Only their original project can process them.</p>
+			)}
+			{(queued > 0 || skipped.length > 0 || (stale && origins)) && (
+				<p>
+					{s.enhanced
+						? "The queue runs after completed tutor turns. Extraction uses extra model calls."
+						: "Extraction paused. Enable specialists to process the queue or retry."}
+					{draft && " The queue waits for draft review."}
+				</p>
+			)}
+			{!clear && (draft || skipped.length > 0) && <p>Ask a session editor to manage drafts and retries.</p>}
+			{skipped.length > 0 && (
+				<details>
+					<summary>Review skipped passages · {skipped.length}</summary>
+					{skipped.map((p) => (
+						<div className={css.box} key={p.entry}>
+							<b>
+								#{p.entry} · {p.topic}
+							</b>
+							<details>
+								<summary>Original teaching · {p.source}</summary>
+								<p style={{ whiteSpace: "pre-wrap" }}>{p.text}</p>
+							</details>
+							<small>{p.error}</small>
+							{clear && s.enhanced && (
+								<button
+									type="button"
+									disabled={pending}
+									onClick={() => void clear({ retry: true, entry: p.entry })}
+								>
+									Retry passage #{p.entry}
+								</button>
+							)}
+						</div>
+					))}
+				</details>
+			)}
 			{maps.length > 1 ? (
 				<p>Keep one map in this project to enable shared lookup.</p>
 			) : id ? (
@@ -519,9 +584,9 @@ function ProjectMap({
 				<details>
 					<summary>Practice memory · {memory ? "On" : "Off"}</summary>
 					<p>
-						Opt in across this project. Store concept labels, attempts, confidence, hints and revision metadata,
-						not answer text. Your sessions’ agents can retrieve this context and discuss it in shared chats.
-						Turning off erases your log.
+						Opt in across this project. Store concept and cue labels, practice modes, mistake types and counts,
+						attempts, retest status, confidence, hints and revision metadata, not answer text. Your sessions’
+						agents can retrieve this context and discuss it in shared chats. Turning off erases your log.
 					</p>
 					<button
 						type="button"
@@ -535,6 +600,24 @@ function ProjectMap({
 			{memory && <MemoryView memory={memory} draft={insert} />}
 			{draft && (
 				<>
+					{stale && (
+						<p role="alert">
+							Map or project changed.{" "}
+							{moved
+								? "Return to the original project to review this draft, or discard it here."
+								: origins
+									? "Retrying replaces this draft with a request to extract the original teaching again. Review the new draft before publishing."
+									: "No linked teaching passage. Discard this draft and ask the tutor for a new one."}
+						</p>
+					)}
+					{origins?.map((p) => (
+						<details key={p.entry}>
+							<summary>
+								Original teaching #{p.entry} · {p.topic}
+							</summary>
+							<p style={{ whiteSpace: "pre-wrap" }}>{p.text}</p>
+						</details>
+					))}
 					<p>
 						Only these statements, links and sources will be shared with readers of the project map. Check for
 						sensitive details.
@@ -542,31 +625,46 @@ function ProjectMap({
 					{draft.claims.map((c) => (
 						<p key={c.key}>
 							{c.statement} · <small>{c.source}</small>
-							{graph?.nodes.find((n) => n.id === c.key) && (
-								<b> · Alias of {graph.nodes.find((n) => n.id === c.key)?.statement}</b>
+							{reviewed?.nodes.find((n) => n.id === c.key) && (
+								<b> · Alias of {reviewed.nodes.find((n) => n.id === c.key)?.statement}</b>
 							)}
 						</p>
 					))}
+					{draft.chains.length > 0 && <b>Reasoning links · {draft.chains.length}</b>}
 					{draft.chains.map((c) => (
 						<p key={c.premises.join(",") + c.conclusion}>
 							{c.premises.map(statement).join(" + ")} → {statement(c.conclusion)} <small>{c.source}</small>
 						</p>
 					))}
-					{stale && <p role="alert">Map or project changed. Discard this draft and request extraction again.</p>}
+					{stale && origins && clear && s.enhanced && (
+						<button
+							type="button"
+							disabled={pending || maps.length > 1}
+							onClick={() => void clear({ retry: true })}
+						>
+							Retry extraction
+						</button>
+					)}
+					{held && !publish && !stale && <p>Publishing requires permission to edit this map.</p>}
 					{publish && clear && !stale && (
 						<button
 							type="button"
-							disabled={action.pending}
+							disabled={pending}
 							onClick={async () => {
-								const res = await action.run((ctx) => publish.publish(draft, ctx));
-								if (res.kind === "done") await clear();
+								await action.run(async (ctx) => {
+									await publish.publish(draft, ctx);
+									if (!(await clear()))
+										throw new Error(
+											"Published, but the lesson changed. Check the map before discarding the local draft.",
+										);
+								});
 							}}
 						>
 							Publish to {name}
 						</button>
 					)}
 					{clear && (
-						<button type="button" disabled={action.pending} onClick={() => void clear()}>
+						<button type="button" disabled={pending} onClick={() => void clear()}>
 							Discard draft
 						</button>
 					)}
@@ -599,6 +697,7 @@ function Journal({ held, workspace }: Pick<ThingViewProps<typeof Lesson, ["snaps
 					"Describe what you want to be able to explain or do. The lesson starts with a question, not a lecture."
 				}
 			/>
+			{s.planReason && <Rich field="Last route change" text={s.planReason} />}
 			{s.plan.length > 0 && (
 				<RouteView
 					plan={s.plan}
@@ -661,17 +760,50 @@ function Journal({ held, workspace }: Pick<ThingViewProps<typeof Lesson, ["snaps
 					))}
 				</details>
 			) : null}
+			{!s.pending && retests(s).length > 0 && (
+				<details className={css.box}>
+					<summary>Independent retests · {retests(s).length}</summary>
+					<p>
+						Try a different case without hints or corrections. A lesson check does not clear a practice retest.
+					</p>
+					{retests(s).map((item) => (
+						<p key={JSON.stringify([item.topic, item.mode, item.targetIds])}>
+							{item.topic} · {item.mode}
+							{item.mistake && ` · ${item.mistake}`}
+						</p>
+					))}
+				</details>
+			)}
 			<h3>Attempts · {s.history.length}</h3>
 			{s.history.map((h) => (
 				<details className={css.box} key={h.askedAt} data-learn-entry={h.openedAt ?? h.askedAt}>
 					<summary>
-						{h.dismissed ? "Skipped" : (h.verdict ?? "Probe")} · {h.question}
+						{h.stale
+							? "Source changed · ungraded"
+							: h.outcome === "movedOn"
+								? "Moved on"
+								: h.dismissed
+									? "Skipped"
+									: h.revealed
+										? "Solution requested"
+										: (h.verdict ?? "Probe")}{" "}
+						· {h.question}
 					</summary>
 					<p>{h.source}</p>
+					{h.mode && (
+						<p>
+							{h.mode} · {h.surface}
+							{h.rung !== undefined && ` · highest hint R${h.rung}`}
+						</p>
+					)}
+					{h.mistake && <p>First break · {h.mistake}</p>}
+					{h.needsRetest && <small>Flagged for independent retest at the time</small>}
 					{h.teaching && <Rich field="Teaching" text={h.teaching} />}
 					<OpenExperiment check={h} />
 					<Rich field="Answer" text={h.answer} />
-					{h.confidence && <small>{h.confidence} confidence</small>}
+					{h.confidence && (
+						<small>{h.probability !== undefined ? `${h.probability}%` : h.confidence} confidence</small>
+					)}
 					<Rich text={h.feedback} />
 					{h.completionBasis && <Rich text={h.completionBasis} />}
 					{!h.dismissed && h.correct && <p>Answer · {h.options?.[h.correct - 1]}</p>}
@@ -683,12 +815,21 @@ function Journal({ held, workspace }: Pick<ThingViewProps<typeof Lesson, ["snaps
 					)}
 					{h.hints?.map((hint, i) => (
 						<section key={hint}>
-							Hint {i + 1}
+							Hint{" "}
+							{h.rung === undefined || i < (h.hints?.length ?? 0) - 1 - h.rung
+								? i + 1
+								: `R${h.rung - (h.hints?.length ?? 0) + i + 1}`}
 							<Rich text={hint} />
 						</section>
 					))}
-					{h.attempts?.map((a) => (
-						<p key={a.feedback}>Attempt · {a.answer}</p>
+					{h.attempts?.map((a, i) => (
+						<section key={String(i) + a.answer}>
+							<strong>
+								Attempt {i + 1} · {a.verdict} {a.mistake} · {a.confidence ?? "unknown"} confidence
+							</strong>
+							<Rich text={a.answer} />
+							<Rich text={a.feedback} />
+						</section>
 					))}
 					{h.trace && <TraceView trace={h.trace} />}
 				</details>

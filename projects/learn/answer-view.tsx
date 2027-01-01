@@ -1,67 +1,160 @@
 import { plugin, useMe, usePageSlot } from "@earendil-works/pi-roam/v1/web";
 import { useId, useState } from "react";
 import css from "./answer.module.css";
-import { DISMISS, formatResponse, HINT, REVEAL } from "./answers.ts";
+import { DISMISS, displayChoices, formatResponse, HINT, MOVE_ON, REVEAL, startsCollapsed, UNSURE } from "./answers.ts";
 import type { Step } from "./contract.ts";
+import { CONFIDENCE_STOPS, DEFAULT_CONFIDENCE_INDEX } from "./generated/learnharness-questions.ts";
 import type { Check } from "./lesson.ts";
 import { Rich, RichOption } from "./rich.tsx";
 
 const ui = plugin("ramtin.learn");
 const choice = ui.pageSlot<number | undefined>("choice", { initial: undefined });
 const rating = ui.pageSlot<Step["confidence"]>("rating", { initial: undefined });
+const probability = ui.pageSlot<number>("probability", { initial: DEFAULT_CONFIDENCE_INDEX });
 const writing = ui.pageSlot<string>("writing", { initial: "" });
+const expansion = ui.pageSlot<boolean | undefined>("answer-expanded", { initial: undefined });
 type Props = {
 	lesson: string;
-	pending: Check & { hints?: readonly string[] };
+	pending: Check & { rung?: number; clarification?: string };
 	draft: (text: string) => void;
+	reviewing?: boolean;
+	waiting?: boolean;
+	send?: (text: string) => Promise<void>;
 };
 
 export function AnswerView(props: Props) {
-	const { pending: q } = props;
-	// A hint moves askedAt forward on the same problem. Keep any work in progress.
-	return <AnswerEditor key={q.kind === "problem" ? q.question : q.askedAt} {...props} />;
-}
-
-function AnswerEditor({ pending: q, draft, lesson }: Props) {
+	const { pending: q, lesson } = props;
 	const person = useMe();
-	const key = `${person?.kind === "person" ? person.person : "loading"}:${lesson}:${q.kind === "problem" ? "problem" : q.askedAt}`;
+	// Attempts, hints and clarifications can all move askedAt on the same check.
+	const key = `${person?.kind === "person" ? person.person : "loading"}:${lesson}:${q.openedAt ?? (q.kind === "problem" ? "problem" : q.askedAt)}`;
 	const group = useId();
 	const [selected, select] = usePageSlot(choice, key);
-	const [confidence, rate] = usePageSlot(rating, key);
+	const [confidence, rate] = usePageSlot(rating, `${key}:${q.attempts?.length ?? 0}`);
 	const [text, write] = usePageSlot(writing, key);
-	const message = formatResponse(q, text, selected, confidence);
+	const [expanded, expand] = usePageSlot(expansion, q.awaitingConfidence ? `${key}:rating` : key);
+	const [stop, setStop] = usePageSlot(probability, key);
+	const pct = CONFIDENCE_STOPS[stop];
+	const message = formatResponse(q, text, selected, q.options ? pct : confidence);
 	const excess = message.length - 4000;
 	const needsConfidence =
-		(q.kind === "quiz" || q.kind === "explain" || q.kind === "problem") && (!confidence || confidence === "unknown");
-	if (q.awaitingConfidence)
-		return (
-			<div className={css.row}>
-				<strong>Answer saved · How confident are you?</strong>
-				{["Low", "Medium", "High"].map((level) => (
-					<button type="button" key={level} onClick={() => draft(level)}>
-						{level}
-					</button>
-				))}
-				<small>Send just the rating, or a revised answer with confidence.</small>
-			</div>
-		);
+		!q.options &&
+		(q.kind === "quiz" || q.kind === "explain" || q.kind === "problem") &&
+		(!confidence || confidence === "unknown");
 	return (
-		<details open className={css.answer}>
-			<summary>
-				{q.kind === "problem"
-					? "Practice problem"
-					: q.kind === "predict"
-						? "Your prediction"
-						: "Check your understanding"}
-			</summary>
+		<section className={css.answer} key={key}>
 			<Rich field="Teaching" text={q.teaching} />
-			<div className={css.question}>
-				<Rich field="Question" text={q.question} />
-			</div>
-			{q.source && <small>{q.source}</small>}
+			<details open={expanded ?? !startsCollapsed(q)} onToggle={(e) => expand(e.currentTarget.open)}>
+				<summary>
+					{q.kind === "problem"
+						? "Practice problem"
+						: q.kind === "predict"
+							? "Your prediction"
+							: "Check your understanding"}
+				</summary>
+				<div className={css.question}>
+					<Rich field="Question" text={q.question} />
+				</div>
+				{q.source && <small>{q.source}</small>}
+				<Assistance pending={q} />
+				{!q.awaitingConfidence && (
+					<>
+						{q.options && (
+							<fieldset className={css.options} aria-label="Choose one answer">
+								{displayChoices(q, lesson).map(({ text, selected: original }, i) => (
+									<label key={text}>
+										<input
+											type="radio"
+											name={group}
+											checked={selected === original}
+											onChange={() => select(original)}
+										/>
+										<RichOption index={i} text={text} />
+									</label>
+								))}
+							</fieldset>
+						)}
+						<textarea
+							aria-label={q.options ? "Reason" : "Your answer"}
+							rows={q.options ? 1 : 2}
+							placeholder={
+								q.options
+									? "Why this choice? (optional)"
+									: q.kind === "problem"
+										? "Show your attempt or where you got stuck…"
+										: "Your answer, in your own words…"
+							}
+							value={text}
+							onChange={(e) => write(e.target.value)}
+						/>
+						{excess > 0 && <output>Shorten by {excess} characters.</output>}
+						{q.options ? (
+							<label className={css.scale}>
+								<span>Confidence · {pct}%</span>
+								<input
+									aria-label="Confidence probability"
+									type="range"
+									min={0}
+									max={CONFIDENCE_STOPS.length - 1}
+									step={1}
+									value={stop}
+									aria-valuetext={`${pct}%`}
+									onChange={(e) => setStop(Number(e.currentTarget.value))}
+								/>
+							</label>
+						) : (
+							<fieldset className={css.scale} aria-label="Confidence">
+								<span>Confidence{needsConfidence ? " (required)" : ""}</span>
+								{(["low", "medium", "high"] as const).map((level) => (
+									<button
+										key={level}
+										type="button"
+										aria-pressed={confidence === level}
+										onClick={() => rate(confidence === level ? undefined : level)}
+									>
+										{level[0].toUpperCase() + level.slice(1)}
+									</button>
+								))}
+							</fieldset>
+						)}
+					</>
+				)}
+				<Submission
+					key={`${q.askedAt}:${!!props.reviewing}`}
+					thinking={text.trim()}
+					{...props}
+					message={excess > 0 || needsConfidence ? "" : message}
+				/>
+			</details>
+		</section>
+	);
+}
+
+function Assistance({ pending: q }: Pick<Props, "pending">) {
+	const latest = q.attempts?.at(-1);
+	return (
+		<>
+			{q.clarification && <Rich field="Clarification" text={q.clarification} />}
+			{!!q.attempts?.length && (
+				<details className={css.hints}>
+					<summary>Attempts · {q.attempts.length}</summary>
+					<ol>
+						{q.attempts.map(({ answer, confidence, feedback }, i, attempts) => (
+							<li key={`${i}:${answer}`}>
+								<Rich text={answer} />
+								{confidence && confidence !== "unknown" && <small>Confidence: {confidence}</small>}
+								{i < attempts.length - 1 && <Rich text={feedback} />}
+							</li>
+						))}
+					</ol>
+				</details>
+			)}
+			{latest && !q.hints?.includes(latest.feedback) && <Rich text={latest.feedback} />}
 			{!!q.hints?.length && (
 				<details className={css.hints} open>
-					<summary>Hints · {q.hints.length}</summary>
+					<summary>
+						Hints · {q.hints.length}
+						{q.rung !== undefined && ` · R${q.rung} of 5`}
+					</summary>
 					<ol>
 						{q.hints.map((hint, i) => (
 							<li key={`${i}:${hint}`}>
@@ -71,72 +164,129 @@ function AnswerEditor({ pending: q, draft, lesson }: Props) {
 					</ol>
 				</details>
 			)}
-			{q.options && (
-				<fieldset className={css.options} aria-label="Choose one answer">
-					{q.options.map((option, i) => (
-						<label key={option}>
-							<input type="radio" name={group} checked={selected === i + 1} onChange={() => select(i + 1)} />
-							<RichOption index={i} text={option} />
-						</label>
-					))}
-				</fieldset>
-			)}
-			<textarea
-				aria-label={q.options ? "Reason" : "Your answer"}
-				rows={q.options ? 1 : 2}
-				placeholder={
-					q.options
-						? "Why this choice? (optional)"
-						: q.kind === "problem"
-							? "Show your attempt or where you got stuck…"
-							: "Your answer, in your own words…"
-				}
-				value={text}
-				onChange={(e) => write(e.target.value)}
-			/>
-			{excess > 0 && <output>Shorten by {excess} characters to draft.</output>}
+		</>
+	);
+}
+
+// The direct path submits just the visible answer. Commands always get a review;
+// replacing any open review (including a manually edited one) requires consent.
+function Submission({
+	pending: q,
+	draft,
+	reviewing,
+	waiting,
+	send,
+	message,
+	thinking,
+}: Props & { message: string; thinking: string }) {
+	const [replacement, replace] = useState<string>();
+	const [status, setStatus] = useState<"sending" | "sent" | "failed">();
+	const busy = waiting || status === "sending";
+	function review(text: string) {
+		if (reviewing) replace(text);
+		else draft(text);
+	}
+	async function submit() {
+		if (!send || !message || busy || reviewing || status === "sent") return;
+		setStatus("sending");
+		try {
+			await send(message);
+			setStatus("sent");
+		} catch {
+			setStatus("failed");
+		}
+	}
+	if (replacement)
+		return (
+			<div className={css.replace}>
+				<strong>Replace your open Learn draft with this message?</strong>
+				<div>{replacement}</div>
+				<div className={css.row}>
+					<button type="button" onClick={() => replace(undefined)}>
+						Keep draft
+					</button>
+					<button
+						type="button"
+						disabled={busy}
+						onClick={() => {
+							draft(replacement);
+							replace(undefined);
+						}}
+					>
+						Replace draft
+					</button>
+				</div>
+			</div>
+		);
+	if (q.awaitingConfidence)
+		return (
 			<div className={css.row}>
-				<fieldset className={css.scale} aria-label="Confidence">
-					<span>Confidence</span>
-					{(["low", "medium", "high"] as const).map((level) => (
-						<button
-							key={level}
-							type="button"
-							aria-pressed={confidence === level}
-							onClick={() => rate(confidence === level ? undefined : level)}
-						>
-							{level[0].toUpperCase() + level.slice(1)}
-						</button>
-					))}
-				</fieldset>
+				<strong>Answer saved · How confident are you?</strong>
+				{["Low", "Medium", "High"].map((level) => (
+					<button type="button" key={level} disabled={busy} onClick={() => review(level)}>
+						{level}
+					</button>
+				))}
+				<small>Send just the rating, or a revised answer with confidence.</small>
+			</div>
+		);
+	return (
+		<>
+			<div className={css.row}>
+				<button type="button" disabled={busy} onClick={() => review(UNSURE)}>
+					I don't know
+				</button>
 				<button
 					type="button"
-					className={css.primary}
-					disabled={!message || excess > 0 || needsConfidence}
-					onClick={() => draft(message)}
+					className={send && !reviewing ? undefined : css.primary}
+					disabled={!message || busy}
+					onClick={() => review(message)}
 				>
 					Draft answer
 				</button>
+				{send && !reviewing && (
+					<button
+						type="button"
+						className={css.primary}
+						disabled={!message || busy || status === "sent"}
+						onClick={submit}
+					>
+						{status === "sending" ? "Sending…" : status === "sent" ? "Sent" : "Send answer"}
+					</button>
+				)}
 			</div>
+			{status === "failed" && (
+				<small role="alert">Couldn’t confirm delivery. Check the conversation before retrying.</small>
+			)}
 			<div className={css.row}>
 				{q.kind === "problem" && (
 					<>
-						<button type="button" onClick={() => draft(HINT)}>
+						<button
+							type="button"
+							disabled={busy || q.rung === 5}
+							onClick={() => review(thinking ? `${HINT}\nMy thinking: ${thinking}` : HINT)}
+						>
 							Hint
 						</button>
-						<button type="button" onClick={() => draft(REVEAL)}>
+						<button
+							type="button"
+							disabled={busy}
+							title="Leave this problem without seeing the solution"
+							onClick={() => review(MOVE_ON)}
+						>
+							Move on
+						</button>
+						<button type="button" disabled={busy} onClick={() => review(REVEAL)}>
 							End &amp; show solution
 						</button>
 					</>
 				)}
-				<small>
-					{needsConfidence ? "Choose confidence to draft your answer." : "Review the draft, then press Send."}
-				</small>
-				<button type="button" className={css.dismiss} onClick={() => draft(DISMISS)}>
+				{!send && !reviewing && <small>Review the draft, then press Send.</small>}
+				<button type="button" disabled={busy} className={css.dismiss} onClick={() => review(DISMISS)}>
 					Dismiss
 				</button>
 			</div>
-		</details>
+		</>
 	);
 }
 
