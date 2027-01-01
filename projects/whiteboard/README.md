@@ -51,7 +51,10 @@ npm test
 npm run test:page
 npm run test:editor
 npm run test:roam
+npm run test:persistence
 ~~~
+
+The persistence test draws on four boards in two disposable projects, restarts the private server twice, and checks exact scene restoration, isolation, sharing and revocation. It does not restart the installed Pi.
 
 The browser tests need Chrome (set CHROMIUM_BIN to a Chromium executable if needed). Server tests use isolated Pi instances, including a scripted model. Build outputs are ignored by Git. The self-contained plugin folder to install is **dist/whiteboard**, not the source root. Rebuild before applying source changes.
 
