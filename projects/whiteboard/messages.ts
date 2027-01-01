@@ -1,0 +1,31 @@
+import { whiteboardPlugin } from "./plugin.ts";
+export const messages = whiteboardPlugin.messages({
+	en: {
+		kindTitle: "Whiteboard",
+		view: "Draw",
+		share: "Share",
+		closeBoard: "Close whiteboard",
+		boards: "Choose whiteboard",
+		newBoard: "New whiteboard…",
+		retry: "Retry",
+		failed: "The drawing editor didn’t start.",
+		copy: "Copy canvas ID",
+		copied: "ID copied",
+		tickRead: "View drawing",
+		tickWrite: "Edit drawing",
+	},
+	de: {
+		kindTitle: "Whiteboard",
+		view: "Zeichnen",
+		share: "Teilen",
+		closeBoard: "Whiteboard schließen",
+		boards: "Whiteboard auswählen",
+		newBoard: "Neues Whiteboard…",
+		retry: "Erneut versuchen",
+		failed: "Der Zeichenbereich wurde nicht geladen.",
+		copy: "Canvas-ID kopieren",
+		copied: "ID kopiert",
+		tickRead: "Zeichnung ansehen",
+		tickWrite: "Zeichnung bearbeiten",
+	},
+});

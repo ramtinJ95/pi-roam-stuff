@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "ramtin.whiteboard",
+	"version": "0.1.1",
+	"title": "Whiteboard",
+	"description": "Shared Excalidraw canvases for people and agents.",
+	"icon": "edit",
+	"requires": ["pi.harness", "pi.transcript"]
+}
