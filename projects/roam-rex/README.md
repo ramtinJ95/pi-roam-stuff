@@ -16,7 +16,7 @@ For a new machine, use [roam-dependencies.json](roam-dependencies.json) as the e
 
 If Feed, Routines and Vault appear twice in Coding, use **⌘K → Hide things**. This per-device setting hides the tree’s content rows, leaving the shortcuts, projects and chats. **⌘K → Show content** restores the default.
 
-1. In Coding, open a project or create one. Any normal Roam working folder is fine for native work. For optional Rexherd access, point the project at a direct folder such as `~/personal/roam-projects/scratch` on **This device**, not its parent.
+1. In Coding, open a project or create one. Any normal Roam working folder is fine for native work. For Rexherd, use the conversation’s location picker to select the exact working folder on **This device**. Nested folders and Git worktrees work without registration. If a folder moved, change the conversation’s location before retrying; changing a project default or running `cd` in a shell won’t retarget this chat.
 2. Open a chat and ask for the work. “Build a dashboard”, “have three agents investigate”, “review the diff” and “use a Claude model” all stay native. Use **Add a view → Board** to follow collaboration.
 3. For an explicit handoff, say “Have Claude Code review the chart and give me its findings.” Check the folder and scoped brief in **Ask**. Choose **Launch Claude Code** or **Keep work in Roam**. No CLI starts before confirmation.
 4. Watch **Rex Workers**. Answer human decisions in Inbox. Open the **Rex logo** to inspect the same terminal; permissions and login stay there. Follow the main agent's verification, not just the contractor's report.
@@ -37,14 +37,14 @@ Open the regular Rex app with Rexherd installed. Roam uses the installed Rexherd
 
 The client is local to the Pi server. Roam never types into the terminal. Rexherd owns launch, mail, replies and cancellation. If a CLI needs trust, sign-in or permission, handle it directly in Rex. Opening a terminal does not lock the conversation. Answer a question once; if the session disconnects, inspect it before trying again.
 
-Rexherd edits in place. There is no copy, merge or undo. Use trusted user-owned directories, no symlinks or group/world write access. Folder names start with an ASCII letter or digit and use letters, digits, spaces, underscores, dots or hyphens (79 characters max). This is a trusted single-owner setup, **not a sandbox**. CLIs can run commands, access the host and incur charges. Never put secrets in assignments. No arbitrary shell input from Roam.
+Rexherd edits in place. There is no copy, merge or undo. Use trusted user-owned directories, no symlinks or group/world write access. Select a specific working folder, not Home or `/`. This is a trusted single-owner setup, **not a sandbox**. CLIs can run commands, access the host and incur charges. Never put secrets in assignments. No arbitrary shell input from Roam.
 
 ## Optional project workflows
 
 One PM per long-lived project is our convention, not a feature that creates a bot automatically. For a one-off experiment, start with a normal session. See Igor’s guides to [bots and jobs](https://igorwarzocha.github.io/howaboua-agent-stuff/bots.html), [swarms and boards](https://igorwarzocha.github.io/howaboua-agent-stuff/teamwork.html), [Feed](https://igorwarzocha.github.io/howaboua-agent-stuff/feed.html) and [Vault](https://igorwarzocha.github.io/howaboua-agent-stuff/vault.html).
 
 - For a persistent PM, create a Bot in a private project, set the vision and owner rules, and grant the project's agents only the access needed to open and message work sessions. Confirm the audience. A bot can run even when you're away; review rest, scheduling and spending before connecting a paid model. [PM](prompts/project-manager.md) and [work thread](prompts/work-thread.md) templates show the roles. Copy the templates you want into the project’s `.pi/prompts/`. They are not injected globally.
-- For one-task poteto-mode, run `node integrations/pstack/pstack.mjs install "$HOME/personal/roam-projects/scratch"` for that project. Use `/poteto-mode <goal>` there, not in every chat. [Pin, update and rollback](integrations/pstack/README.md).
+- For one-task poteto-mode, run `node integrations/pstack/pstack.mjs install /absolute/path/to/worktree` for that project. Use `/poteto-mode <goal>` there, not in every chat. [Pin, update and rollback](integrations/pstack/README.md).
 
 ## Maintain
 

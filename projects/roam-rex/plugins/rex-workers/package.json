@@ -1,7 +1,7 @@
 {
 	"name": "rex-workers",
 	"description": "Delegate to approved Rex workers and receive questions and reports in this session.",
-	"version": "0.3.0",
+	"version": "0.4.0",
 	"private": true,
 	"keywords": ["pi-roam-plugin"],
 	"license": "UNLICENSED",

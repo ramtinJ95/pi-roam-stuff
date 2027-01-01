@@ -8,7 +8,7 @@ Agent launches require [Ask](../../roam-dependencies.json). The manual pane does
 
 ## Using it
 
-Native Roam agents do the work by default. Choose **Add a view → Rex Workers → New external assignment** only to use a specific external CLI. No other folder is offered. Rexherd uses the installed CLI profile and edits in place. A manual launch requires the confirmation box; manual reports do not start a Roam model. The external CLI can still incur charges.
+Native Roam agents do the work by default. Choose **Add a view → Rex Workers → New external assignment** only to use a specific external CLI. The only target is this conversation’s current working folder on **This device**. No project registration is required. If it moved, choose the new location in Roam. Reopen the assignment form and confirm the exact path. Rexherd uses the installed CLI profile and edits in place. A manual launch requires the confirmation box; manual reports do not start a Roam model. The external CLI can still incur charges.
 
 The composer shortcut appears only for external activity or a still-open terminal. One active terminal wins; with several, choose a card. On a local Mac the owner-only show action resolves the task in its session, validates its Rex ID and opens the existing session with Launch Services. No agent tool, client-supplied URL, shell or synthetic input. Other devices need the host in their own Rex client.
 

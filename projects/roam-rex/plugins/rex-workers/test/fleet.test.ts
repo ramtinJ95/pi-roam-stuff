@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { renameSync } from "node:fs";
+import { dirname } from "node:path";
 import { it } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
@@ -72,11 +74,21 @@ it("dispatches through Rexherd only from the owner's actual folder and recovers 
 					acceptance: "One answer", context: "Test", artifacts: "Report", verification: "Check answer",
 					requestId: "ui:live:1:" + randomUUID(),
 				} as const;
-				await assert.rejects(ref.delegate({ ...args, workspace: "/elsewhere" }, ctx));
+				await assert.rejects(ref.delegate({ ...args, workspace: dirname(folder) }, ctx), /folder changed/);
+				renameSync(folder, folder + ".moved");
+				try {
+					await assert.rejects(ref.discover({ conversation: ROOT_CONVERSATION }, ctx), /missing|existing working folder/);
+					await assert.rejects(ref.delegate(args, ctx), /missing|existing working folder/);
+				} finally { renameSync(folder + ".moved", folder); }
 				await assert.rejects(ref.delegate({ ...args, machine: "remote" }, ctx));
 				await assert.rejects(ref.delegate({ ...args, profile: "pi" as never }, ctx));
 				await assert.rejects(ref.delegate({ ...args, requestId: "ui:1:" + randomUUID() }, ctx));
 				await assert.rejects(ref.delegate({ ...args, requestId: "tool:1:" + "a".repeat(64) }, ctx));
+				h.respond([fauxAssistantMessage([fauxToolCall("codemode", {
+					code: "return await tools.rex_workers__tools__discover({})",
+				})], { stopReason: "toolUse" }), fauxAssistantMessage([fauxText("Checked.")])]);
+				await h.ask("Check this folder.", ctx);
+				assert.ok(JSON.stringify(h.results().at(-1)).includes(folder), "Main agent must discover the exact folder");
 				// The Ask plugin isn't installed here. Missing consent must never launch.
 				const code = "return await tools.rex_workers__tools__delegate(" + JSON.stringify({
 					machine: args.machine, profile: args.profile, goal: args.goal, constraints: args.constraints,

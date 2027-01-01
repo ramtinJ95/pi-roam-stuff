@@ -18,7 +18,7 @@ const policy = "Work natively in Roam. Implement directly or use native subagent
 	"Use the session Board to coordinate. Keep poteto-mode native and opt-in. A model selection is NOT a CLI request. " +
 	"Only use Rex Workers when the owner explicitly requests an external harness (Claude Code, Codex CLI or Antigravity). " +
 	"Never use Rex for Pi, start a nested controller, or use shell commands as a delegation workaround. " +
-	"PM bots keep the vision in Vault and open native work sessions. The work session owns execution, verification and reporting back; Feed is not delivery.";
+	"Only the main agent can launch Rex workers. Check the conversation’s folder with discover first. Verify all results and report back directly.";
 
 const Relay = defineDocFamily<{
 	revision: number; state: string; decision?: TaskId; question?: string;
@@ -120,14 +120,14 @@ function fleetTools(session: SessionId) {
 				const { targets } = await chord(async ctx =>
 					(await ctx.get(Fleet, { session })).discover({ conversation }, ctx), context);
 				const target = targets.find(t => t.machine === args.machine && t.profiles.includes(args.profile));
-				if (!target) throw forbidden("No matching harness for this conversation’s folder.");
+				if (!target) throw forbidden("That CLI is unavailable. Use discover to check installed harnesses for this conversation.");
 				const { workspace } = target;
 				const allow = "Launch " + launchers.get(args.profile);
 				const answer = await api.executeTool("howaboua__ask__settings__ask", { prompts: [{
 					title: allow + " in " + target.project + "?",
 					body: "Live CLI · " + args.machine + " · " + workspace + "\nCan use your account, run commands, edit files and incur charges.\n\n" + formatBrief(args),
 					choices: [{ label: allow }, { label: "Keep work in Roam" }],
-				}] }, context, { key: "confirm" });
+				}] }, context, { key: "confirm:" + createHash("sha256").update(workspace).digest("hex") });
 				const response = (answer.structuredOutput as { responses?: { selections?: string[]; comment?: string }[] })?.responses?.[0];
 				if (answer.isError || response?.selections?.length !== 1 || response.selections[0] !== allow || response.comment)
 					throw forbidden("Live launch not approved. Stay in Roam; do not retry.");

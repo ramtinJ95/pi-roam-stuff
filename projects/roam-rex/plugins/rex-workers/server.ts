@@ -8,7 +8,7 @@ import {
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { callerKey, OwnerAccess, People, RolePersons, ServerRuntime, SessionAccess } from "@earendil-works/pi-roam/v1/server";
 import { SessionControl } from "@earendil-works/pi-roam/v1/sessions";
-import { fields, formatBrief, Inbox, Fleet, launchers, Notice, rexLink, TargetList, Task, TaskList } from "./contract.ts";
+import { fields, formatBrief, Inbox, Fleet, Notice, rexLink, TargetList, Task, TaskList } from "./contract.ts";
 import { fleet } from "./plugin.ts";
 import { call, changes } from "./native.ts";
 
@@ -21,17 +21,12 @@ type View = { connected: boolean; tasks: Task[]; issue?: string };
 export default defineFacet((host) => {
 	host.serve(Fleet, ({ session }, principal, _admitted, self) => {
 		const runtime = self.registry(ServerRuntime);
-		async function available(conversation: ConversationKey, ctx: Context) {
-			const { targets } = await call(session, "discover", {}, TargetList, ctx);
-			const origin = await runtime.value.host.root(async root =>
+		async function origin(conversation: ConversationKey, ctx: Context) {
+			const { folder, local, place } = await runtime.value.host.root(async root =>
 				(await root.get(Inbox, { session })).origin({ conversation }, root), ctx);
-			// A similarly named remote directory is never a local grant.
-			const bound = targets.flatMap(t => {
-				if (!origin.local || t.workspace !== origin.folder || t.machine !== "rexherd") return [];
-				const profiles = t.profiles.filter(p => launchers.has(p));
-				return profiles.length ? [{ ...t, profiles }] : [];
-			});
-			return { targets: bound, place: origin.place };
+			if (!folder || !local)
+				throw forbidden("Select an existing working folder on This device with Work access in the conversation’s location picker.");
+			return { workspace: folder.replace(/\/+$/, "") || "/", place };
 		}
 		const live = self.writable<View>({ connected: false, tasks: [] });
 		// Browser state has its own scoped connection. A tool call never starts one.
@@ -46,7 +41,8 @@ export default defineFacet((host) => {
 		}
 		return {
 			live: self.derive([live], ([state]) => state),
-			discover: async ({ conversation }, ctx) => ({ targets: (await available(conversation, ctx)).targets }),
+			discover: async ({ conversation }, ctx) =>
+				call(session, "discover", await origin(conversation, ctx), TargetList, ctx),
 			list: (_, ctx) => call(session, "list", {}, TaskList, ctx),
 			get: (args, ctx) => call(session, "get", args, Task, ctx),
 			// The Mac webview can swallow custom schemes. Only an owner click
@@ -72,15 +68,13 @@ export default defineFacet((host) => {
 				const conversation = (principal.kind === "person" ? manual : tool)?.[1] as ConversationKey | undefined;
 				if (!conversation)
 					throw forbidden("Rex Workers: explicit confirmation or durable tool invocation required.");
-				const { targets, place } = await available(conversation, ctx);
-				const target = targets.find(t => t.machine === args.machine && t.workspace === args.workspace &&
-					t.profiles.includes(args.profile));
-				if (!target) throw forbidden("No matching local folder. Recheck this conversation’s location.");
+				const { workspace, place } = await origin(conversation, ctx);
+				if (args.workspace !== workspace)
+					throw forbidden("The working folder changed. Review the current location and confirm a new assignment.");
 				for (const key of Object.keys(fields) as (keyof typeof fields)[])
 					if (!args[key].trim()) throw invalid("args", "Missing " + fields[key]);
-				const { machine, project, workspace } = target;
 				return call(session, "delegate", {
-					machine, project, workspace, place, conversation, profile: args.profile,
+					machine: args.machine, workspace, place, conversation, profile: args.profile,
 					requestId: args.requestId, name: args.name, brief: formatBrief(args),
 				}, Task, ctx);
 			},

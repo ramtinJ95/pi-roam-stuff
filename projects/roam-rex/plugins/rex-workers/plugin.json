@@ -3,7 +3,7 @@
 	"name": "rex-workers",
 	"title": "Rex Workers",
 	"description": "Delegate to approved Rex workers and receive questions and reports in this session.",
-	"version": "0.3.0",
+	"version": "0.4.0",
 	"icon": "terminal",
 	"requires": ["pi.sessions", "pi.harness"]
 }

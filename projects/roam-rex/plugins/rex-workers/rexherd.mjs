@@ -4,7 +4,7 @@
 import { createHash } from "node:crypto";
 import { accessSync, constants, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync,
   renameSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, dirname, isAbsolute, join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const ended = t => ["completed", "failed", "cancelled"].includes(t.state);
@@ -15,13 +15,24 @@ const trusted = dir => {
 };
 const contextRequest = "Context: ";
 
-function projects(home) {
-  const root = join(home, "personal/roam-projects");
-  if (!trusted(root) || realpathSync(root) !== root) throw Error("Expected an owner-controlled project root");
-  return readdirSync(root, { withFileTypes: true })
-    .filter(d => d.isDirectory() && /^[a-zA-Z0-9][a-zA-Z0-9_. -]{0,78}$/.test(d.name))
-    .map(d => ({ project: d.name, workspace: join(root, d.name) }))
-    .filter(p => trusted(p.workspace));
+// Only the Roam server supplies this path, from the authorized conversation.
+// The basename is a display label, never a lookup key or a fallback directory.
+function checkWorkspace(workspace, home) {
+  if (!workspace || !isAbsolute(workspace) || workspace === "/" || workspace === home ||
+      /[\p{Cc}\p{Bidi_Control}]/u.test(workspace))
+    throw Error("Select a specific local working folder, not Home or the filesystem root.");
+  let real;
+  try {
+    real = realpathSync(workspace);
+    accessSync(workspace, constants.R_OK | constants.X_OK);
+  } catch {
+    throw Error("Folder missing or inaccessible. Change this conversation’s working folder on This device: " + workspace);
+  }
+  if (real !== workspace)
+    throw Error("Select the real folder path instead of a link or alias: " + real);
+  if (!trusted(workspace))
+    throw Error("Choose a directory you own that isn't group/world writable: " + workspace);
+  return basename(workspace).slice(0, 80);
 }
 
 async function connect(config, emit) {
@@ -163,12 +174,12 @@ async function connect(config, emit) {
     const task = row.task;
     try {
       await checkHost();
-      if (!projects(home).some(p => p.workspace === task.workspace && p.project === task.project))
-        throw Error("Project location changed");
+      checkWorkspace(task.workspace, home);
       const { session_id: session } = await rex.call("session.create", {
         label: "Roam · " + task.project + " · " + task.id.slice(0,8), idempotency_key: "roam:" + task.id,
       });
       const peer = await attach(row, session);
+      checkWorkspace(task.workspace, home);
       const worker = await peer.run({ action: "spawn", profile: "general", harness: task.profile,
         placement: "tab", label: task.name, cwd: task.workspace, waitSeconds: 1,
         message: task.brief + "\nUse rexherd ask for decisions. Only prefix factual context questions with 'Context: '. " +
@@ -203,12 +214,13 @@ async function connect(config, emit) {
     const profiles = ["claude", "codex", "agy"].filter(key => Object.hasOwn(programs, key));
     if (method === "discover") {
       await checkHost();
-      return { targets: projects(home).map(p => ({ ...p, machine: "rexherd", profiles, capabilities: ["interactive", "ask", "report", "in-place"] })) };
+      const project = checkWorkspace(p.workspace, home);
+      return { targets: [{ project, workspace: p.workspace, machine: "rexherd", profiles, capabilities: ["interactive", "ask", "report", "in-place"] }] };
     }
     if (method === "delegate") {
-      if (p.machine !== "rexherd" || !profiles.includes(p.profile) || !p.conversation || !p.requestId || !p.brief?.trim() ||
-          !projects(home).some(d => d.project === p.project && d.workspace === p.workspace))
+      if (p.machine !== "rexherd" || !profiles.includes(p.profile) || !p.conversation || !p.requestId || !p.brief?.trim())
         throw Error("Unapproved Rexherd assignment");
+      const project = checkWorkspace(p.workspace, home);
       accessSync(programs[p.profile], constants.X_OK);
       const id = digest([scope, p.requestId]);
       const prior = records.get(id)?.task;
@@ -221,7 +233,7 @@ async function connect(config, emit) {
       if ([...records.values()].filter(r => !ended(r.task)).length >= 12) throw Error("Too many active assignments");
       if (p.name && (!p.name.trim() || Buffer.byteLength(p.name) > 100 || /[\x00-\x1f\x7f]/.test(p.name)))
         throw Error("Expected a short worker name");
-      const row = { task: { ...p, name: p.name || p.profile, id, revision: 0, state: "starting", createdAt: Date.now() } };
+      const row = { task: { ...p, project, name: p.name || p.profile, id, revision: 0, state: "starting", createdAt: Date.now() } };
       save(row, {}, true);
       queue(row, () => launch(row));
       return row.task;

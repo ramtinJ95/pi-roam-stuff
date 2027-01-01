@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { fork, spawn } from "node:child_process";
 import { once } from "node:events";
-import { cpSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, mkdirSync, readFileSync, realpathSync, rmdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
@@ -16,7 +16,7 @@ test("Roam → Rexherd: one tab, durable scoped reconnect, question, report, clo
   process.env.PATH = dirname(binary) + ":" + dirname(process.execPath) + ":/usr/bin:/bin";
   const { dir, server, rex } = await nativeServer(t);
   const home = realpathSync(dir);
-  const workspace = join(home, "personal/roam-projects/My App");
+  const workspace = join(home, "code/team (local)/scratch/whiteboard/My App");
   mkdirSync(workspace, { recursive: true, mode: 0o700 });
   symlinkSync(home, join(dirname(workspace), "escape"));
   const checkout = join(root, "../../../rex-stuff");
@@ -67,14 +67,29 @@ test("Roam → Rexherd: one tab, durable scoped reconnect, question, report, clo
   }
   try {
     start({ hostId: "wrong" });
-    await assert.rejects(call("discover"), /Pinned/);
+    await assert.rejects(call("discover", { workspace }), /Pinned/);
     await stop();
     start();
-    const { targets } = await call("discover");
-    assert.deepEqual(targets.map(t => t.workspace), [workspace]);
+    const { targets } = await call("discover", { workspace });
+    assert.deepEqual(targets.map(t => [t.workspace, t.project]), [[workspace, "My App"]]);
     const args = { requestId: "ui:live:1:" + crypto.randomUUID(), conversation: "1", place: "place",
-      brief: "Example", profile: "claude", machine: "rexherd", workspace, project: "My App" };
-    await assert.rejects(call("delegate", { ...args, workspace: home }), /Unapproved/);
+      brief: "Example", profile: "claude", machine: "rexherd", workspace };
+    const stale = join(home, "old folder");
+    mkdirSync(stale);
+    assert.equal((await call("discover", { workspace: stale })).targets[0].workspace, stale);
+    rmdirSync(stale);
+    const shared = join(home, "shared");
+    mkdirSync(shared);
+    chmodSync(shared, 0o770);
+    for (const [invalid, why] of [
+      [home, /Home/], ["/", /root/], ["relative", /local/], [stale, /missing/],
+      [join(dirname(workspace), "escape"), /real folder/], [shared, /writable/],
+      [claude, /directory/],
+    ]) {
+      await assert.rejects(call("discover", { workspace: invalid }), why);
+      await assert.rejects(call("delegate", { ...args, workspace: invalid }), why);
+    }
+    assert.deepEqual((await call("list")).tasks, []);
     await assert.rejects(call("delegate", { ...args, profile: "pi" }), /Unapproved/);
     const [a,b] = await Promise.all([call("delegate", args), call("delegate", args)]);
     assert.equal(a.id, b.id);

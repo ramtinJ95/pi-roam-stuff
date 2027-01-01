@@ -96,7 +96,7 @@ function Panel({ session, conversation }: SidePartProps<undefined>) {
 				}
 			}}>
 				<strong>{choices.length ? "External CLI" : "No external CLI for this folder"}</strong>
-				{!choices.length ? <small>Use Roam normally. For Rexherd, work in a direct folder under ~/personal/roam-projects on This device.</small> : <>
+				{!choices.length ? <small>Check the CLI installation on This device and reopen Rex Workers.</small> : <>
 					<select aria-label="External harness" value={index} onChange={event => setIndex(Number(event.target.value))} disabled={disabled}>
 						<option value={-1} disabled>Choose a harness</option>
 						{choices.map(({ machine, profile }, i) =>
