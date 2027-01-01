@@ -6,7 +6,7 @@ import { cpSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSy
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
-import { nativeServer, until } from "../../rex-stuff/test/native-server.mjs";
+import { nativeServer, until } from "../../../../rex-stuff/test/native-server.mjs";
 const root = dirname(import.meta.dirname);
 
 const binary = process.env.TEST_REX_BINARY;
@@ -19,7 +19,7 @@ test("Roam → Rexherd: one tab, durable scoped reconnect, question, report, clo
   const workspace = join(home, "personal/roam-projects/My App");
   mkdirSync(workspace, { recursive: true, mode: 0o700 });
   symlinkSync(home, join(dirname(workspace), "escape"));
-  const checkout = join(root, "../rex-stuff");
+  const checkout = join(root, "../../../rex-stuff");
   const claude = join(home, "fixture.mjs");
   writeFileSync(claude, [
     "#!/usr/bin/env node",

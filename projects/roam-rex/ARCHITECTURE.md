@@ -80,7 +80,9 @@ The orchestrator reviews the actual diff or artifact against the original criter
 
 ## Installation and rollback
 
-1. Install the necessary [external plugins](roam-dependencies.json) independently. This repo does not build, patch or update them. For Rex Workers, set up the adjacent `../rex-stuff` checkout, start regular Rex with Rexherd and verify each CLI integration.
+Run commands from `projects/roam-rex/` in the main checkout.
+
+1. Install the necessary [external plugins](roam-dependencies.json) independently. This repo does not build, patch or update them. For Rex Workers, set up the `rex-stuff` checkout next to this repository (`../../../rex-stuff`), start regular Rex with Rexherd and verify each CLI integration.
 2. Run `./manage check rex-workers`. To include the optional pstack integration, [sync pstack](integrations/pstack/README.md) first, then run `./manage check`. Tests use disposable directories and no paid model.
 3. Run `./manage stage`. The printed private directory contains only Rex Workers, without tests. Rex Workers pins the default Pi's local Rex host and installed executable paths. Don't distribute that generated copy to another Mac.
 4. Check for active assignments before replacing anything. Compare the chosen folder with its installed copy in `~/.config/pi/server/default/plugins`. Move the old folder outside the plugin root for rollback, then copy the new folder into place. Never replace the entire root or overlay a directory containing removed files.

@@ -1,6 +1,6 @@
 # Rex Workers
 
-Single-owner Pi Roam 1.12. For desktop, use `./manage stage rex-workers` with the regular local Rex server running and the adjacent `../rex-stuff` installation configured. Deploy the staged folder to the default Pi, not the raw source. See [installation and rollback](../../ARCHITECTURE.md#installation-and-rollback).
+Single-owner Pi Roam 1.12. From `projects/roam-rex/`, use `./manage stage rex-workers` with the regular local Rex server running and `rex-stuff` next to the repository configured. Deploy the staged folder to the default Pi, not the raw source. See [installation and rollback](../../ARCHITECTURE.md#installation-and-rollback).
 
 The server facet owns a private IPC client of Rexherd. One confirmed request creates a Rex session and an interactive worker tab; there is no controller terminal or additional model. Rexherd owns profiles, CLI startup, worker identity, question sequences and structured reports. Roam stores request receipts, authorizes access and routes results. There is no standalone service or fallback endpoint.
 
@@ -16,4 +16,4 @@ In code mode inspect `api("rex_workers__tools")`. Top-level tools: discover, del
 
 See [the architecture](../../ARCHITECTURE.md) for admission, permissions, replay and receipt storage. Dedicated trusted single-owner Pi only. This is not a process sandbox.
 
-From the repo root, `./manage check rex-workers` exercises the plugin and native board on private servers. No real CLI account or model is used. Check each harness separately before relying on it.
+From `projects/roam-rex/`, `./manage check rex-workers` exercises the plugin and native board on private servers. No real CLI account or model is used. Check each harness separately before relying on it.
