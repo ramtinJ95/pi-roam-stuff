@@ -15,6 +15,7 @@ import { Experiment } from "./experiment.tsx";
 import type { LessonState } from "./lesson.ts";
 import { Rich } from "./rich.tsx";
 import css from "./studio.module.css";
+import { StudyLater } from "./study-later.tsx";
 
 const empty = [] as const;
 type Pair = { tutor: ConversationKey; aside: ConversationKey; model: string };
@@ -74,7 +75,7 @@ type Props = {
 	lesson: string;
 	s: LessonState;
 	selected: string;
-	panel: (draft: (text: string) => void, openAside: () => void) => ReactNode;
+	panel: (draft: (text: string) => void, openAside: () => void, reviewing: boolean) => ReactNode;
 };
 export function StudioRoom(p: Props) {
 	const link = useHeld(Studio, { session: p.session }, empty);
@@ -394,13 +395,14 @@ function Desk(p: DeskProps) {
 								>
 									Add to Learn draft
 								</button>
+								<StudyLater session={session} excerpt={excerpt} />
 								{excerpt.length > 12000 && <small>Shorten the excerpt to 12,000 characters.</small>}
 							</div>
 						)}
 					</section>
 					{writes ? (
 						<DeskActions.Provider value={{ open: openExample, discuss: (at) => choose({ at }) }}>
-							{panel(draft, openSide)}
+							{panel(draft, openSide, reviewing)}
 						</DeskActions.Provider>
 					) : (
 						<p>{loading ? "Opening conversation…" : "Sending is unavailable."}</p>

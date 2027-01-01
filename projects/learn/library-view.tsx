@@ -31,7 +31,7 @@ function toggle<T>(set: Set<T>, value: T) {
 	return next;
 }
 
-function Review({
+export function Review({
 	batch,
 	source,
 	stale,

@@ -48,6 +48,7 @@ import { RouteView } from "./route-view.tsx";
 import studio from "./studio.module.css";
 import { RoomFrame, StudioRoom } from "./studio-view.tsx";
 import { checked, StudyTools, useStudyTools } from "./study-tools.tsx";
+import { VaultPanel } from "./vault-view.tsx";
 
 function Cap() {
 	return (
@@ -150,8 +151,9 @@ function Learn({ workspace }: { workspace: SessionId }) {
 								lesson={id}
 								selected={selection}
 								s={s}
-								panel={(draft, openAside) => (
+								panel={(draft, openAside, reviewing) => (
 									<Coach
+										reviewing={reviewing}
 										workspace={workspace}
 										draft={draft}
 										openAside={openAside}
@@ -177,6 +179,7 @@ function Learn({ workspace }: { workspace: SessionId }) {
 	);
 }
 function Coach({
+	reviewing,
 	workspace,
 	draft,
 	openAside,
@@ -193,6 +196,7 @@ function Coach({
 	setJournal: (v: boolean) => void;
 	id: IdOf<typeof Lesson>;
 	s: LessonState;
+	reviewing: boolean;
 	destination: ReturnType<typeof useDestination>;
 }) {
 	const hold = useThing(Lesson, workspace, id, READ);
@@ -325,6 +329,14 @@ function Coach({
 					</div>
 				)
 			)}
+			<VaultPanel
+				session={workspace}
+				parent={place.kind === "ready" ? (place.held.data.info.parent ?? undefined) : undefined}
+				s={s}
+				draft={draft}
+				reviewing={reviewing}
+				extract={study.extract}
+			/>
 			<StudyTools workspace={workspace} id={id} s={s} draft={draft} synthesize={study.synthesize} />
 			{journal && held && <Journal held={held} workspace={workspace} />}
 			{lastTrace && (
@@ -606,9 +618,15 @@ function Journal({ held, workspace }: Pick<ThingViewProps<typeof Lesson, ["snaps
 				/>
 			)}
 			{place.kind === "ready" && mayMake(place.held.data.makes, DocumentKind) && (
-				<button type="button" disabled={action.pending || saved} onClick={() => void createNote()}>
-					{saved ? "Session note saved" : "Save a session note for Vault"}
-				</button>
+				<>
+					<small>
+						Full journal snapshot: may include your answers, feedback and code. Visible to session readers. For a
+						short takeaway, use Learn from Vault → Save to Vault when available.
+					</small>
+					<button type="button" disabled={action.pending || saved} onClick={() => void createNote()}>
+						{saved ? "Session note saved" : "Save a session note for Vault"}
+					</button>
+				</>
 			)}
 			{action.error && <small role="alert">{action.error}</small>}
 			{s.pending && (

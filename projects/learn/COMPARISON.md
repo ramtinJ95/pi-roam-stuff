@@ -1,4 +1,4 @@
-# Learn 0.5 — comparison for the pilot
+# Learn 0.6 — comparison for the pilot
 
 References rechecked: [architecture](https://github.com/amosblomqvist/learnharness/blob/6a3584ff2e2823c4b038c9816a986102f42eacba/docs/architecture.md), [teaching methodology](https://github.com/amosblomqvist/learnharness/blob/6a3584ff2e2823c4b038c9816a986102f42eacba/docs/teaching-methodology.md), [Agent Harness for Learning Things](https://www.youtube.com/watch?v=nfTDljFG2g0). The original implementation study used 9c04ccc; the repeat comparison used 6a3584f. Video evidence here is chapter descriptions and sampled storyboard frames, not a transcript or a complete viewing.
 
@@ -17,6 +17,14 @@ In [practice](https://www.youtube.com/watch?v=nfTDljFG2g0&t=1078s), the goal is 
 The cap opens a full-screen learning view in the same session, leaving Work mounted. Unlike 0.2, the lesson is not a system-prompt toggle on Work. Each transcript has a separate draft and model context. Selected passages go into a reviewable draft, never an automatic send. The project, session permissions, available providers and working files are still shared. A project map stores propositions and joint implications. Unlike the video’s broad graph overview, Learn focuses on a navigable neighborhood. The extractor reads teaching cards, examples and assistant prose across tool boundaries. It queues each passage separately and audits candidate identities before review. It uses individual passages rather than the upstream 4,096-token default, fingerprints by session/entry rather than content revisions, and requires approval to publish. It does not implement upstream graph import, global worker admission or arbitrary document re-extraction.
 
 Practice memory is opt-in per person in a project and lives separately from objective claims. It schedules review, not a mastery score. Notes use existing Vault documents or explicit Markdown saves, not a second file browser.
+
+## Vault integration in 0.6
+
+Vault owns document discovery, links, tags and daily notes. Learn owns assessments, practice and argument structure. A person chooses what crosses between them. The tutor cannot crawl Vault. A note or a published proposition is not evidence that the learner understands it.
+
+Pilot: have Work save a tagged decision note and link it to an older explanation. In a different session, find it via **Study later**, select only the decision, and ask for a transfer problem. Inspect the lesson draft for unrelated text. Publish one reviewed claim, change its cited sentence, and check the evidence again. Save a short takeaway to the daily note without exporting the journal.
+
+Private Chrome exercised both standalone Learn and a real Vault installation on an isolated Pi. The combined run used an agent-authored document, narrowed and expanded search scope, highlighted excerpts, multi-note drafts, reviewed extraction with a scripted provider, changed-source detection, resolved concept links and daily and source appends. It did not evaluate a production tutor or concurrent multi-user editing.
 
 ## Ten changes in 0.5
 

@@ -173,7 +173,7 @@ export async function workspaceLab({ page, desk, visual, ...fixture }) {
 	);
 }
 
-async function withStudyModel({ h, server, ownerPage, person, name }, answer, run) {
+export async function withStudyModel({ h, server, ownerPage, person, name }, answer, run) {
 	const provider = await testModelProvider(
 		server,
 		{ workspace: h.workspace, by: { kind: "person", person, name }, name: "Study fixture", script: [answer] },

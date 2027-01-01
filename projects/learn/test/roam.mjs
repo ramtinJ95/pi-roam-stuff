@@ -21,11 +21,16 @@ import { chromium } from "playwright-core";
 import { Lesson } from "../contract.ts";
 import { cacheLab } from "../lab-example.ts";
 import { connect } from "./conversation.mjs";
+import { checkVault, vaultFixture } from "./vault.mjs";
 import { workspaceLab, workspaceTools } from "./workspace.mjs";
 
 const sandbox = await mkdtemp(fileURLToPath(new URL("../dist/smoke-", import.meta.url)));
 const root = fileURLToPath(new URL("../dist/learn/", import.meta.url));
-const server = await testServer({ plugins: [root, TEST_MODEL_PROVIDER], idleMs: 60000 }, context);
+const vault = process.env.LEARN_VAULT;
+const server = await testServer(
+	{ plugins: [root, TEST_MODEL_PROVIDER, ...(vault ? [vault] : [])], idleMs: 60000 },
+	context,
+);
 let browser, h, page;
 try {
 	h = await testHarness(server, { plugins: [root], settings: "agent thing" }, context);
@@ -98,6 +103,7 @@ try {
 		[SIGN_IN_STORAGE, token, origin],
 	);
 	const workspace = h.workspace;
+	const fixture = vault ? await vaultFixture({ server, h, person, pi }) : undefined;
 	await page.goto(origin + targetPath([pi, project, workspace], { kind: "workspace", workspace }));
 	const toggle = page.getByRole("button", { name: "Learning mode", exact: true }).first();
 	const setup = page.getByRole("group", { name: "Learning folder setup" });
@@ -157,6 +163,12 @@ try {
 	await toggle.click();
 	const quote = desk.getByLabel("Selected text or code from Work");
 	assert.equal(await quote.inputValue(), "Inspect the cache guard.");
+	if (fixture) {
+		await desk.getByText("Save for later", { exact: true }).click();
+		await desk.getByLabel("Study note title").fill("Read the guard");
+		await desk.getByText("Save study note", { exact: true }).click();
+		await desk.getByText("Saved to #study-later", { exact: true }).waitFor();
+	}
 	await desk.getByText("Add to Learn draft").click();
 	assert.doesNotMatch(await desk.innerText(), /WORK ONLY|unfinished work/);
 	const preview = desk.locator("[data-learn-draft]");
@@ -472,6 +484,9 @@ try {
 		person,
 		name,
 	});
+	if (fixture)
+		await checkVault({ fixture, desk, review, cancelDraft, h, page, ownerPage, server, person, name, project });
+	else assert.equal(await desk.getByText("Learn from Vault", { exact: true }).count(), 0);
 	const askWith = async (args, ...replies) =>
 		h.respond([call(await tutor.phase(), args), ...replies.map((t) => fauxAssistantMessage([fauxText(t)]))]);
 	await step({ revision: 0, action: "probe", question: "What can avoid an origin read?" });

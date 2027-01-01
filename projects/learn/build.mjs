@@ -4,7 +4,22 @@ import "./pdf-build.mjs";
 const dir = "dist/learn";
 await rm(dir, { recursive: true, force: true });
 await mkdir(`${dir}/generated`, { recursive: true });
+await mkdir(`${dir}/vendor/vault`, { recursive: true });
 for (const name of [
+	"vendor/vault/contract.ts",
+	"vendor/vault/messages.ts",
+	"vendor/vault/plugin.ts",
+	"vendor/vault/LICENSE",
+	"study-later.tsx",
+	"vault-study.ts",
+	"vault-publish.ts",
+	"vault-publish.tsx",
+	"vault-publish.module.css",
+	"vault-map.ts",
+	"vault-map.tsx",
+	"vault-map.module.css",
+	"vault-view.tsx",
+	"vault.module.css",
 	"plugin.json",
 	"desk.ts",
 	"desk-experiment.tsx",

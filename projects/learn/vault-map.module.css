@@ -1,0 +1,15 @@
+.evidence {
+	border-block-start: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+	margin-block-start: 12px;
+	padding-block-start: 4px;
+}
+.claims {
+	max-height: 22vh;
+	overflow-y: auto;
+	border-inline-start: 2px solid #259780;
+	padding-inline-start: 10px;
+	margin-block: 10px;
+}
+.claims p {
+	margin: 4px 0;
+}

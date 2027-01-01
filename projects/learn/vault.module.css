@@ -1,0 +1,126 @@
+.panel {
+	--border: color-mix(in srgb, currentColor 16%, transparent);
+	--tint: color-mix(in srgb, #20b896 11%, transparent);
+	border-block-start: 1px solid var(--border);
+	padding: 10px 0;
+	overflow-wrap: anywhere;
+}
+.panel > summary {
+	font-weight: 600;
+}
+.body,
+.group,
+.selection,
+.item,
+.preview,
+.results {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 8px;
+	min-width: 0;
+}
+.group {
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+.body {
+	padding-top: 10px;
+}
+.group :is(select, input, textarea) {
+	display: block;
+	width: 100%;
+	font: inherit;
+	color: inherit;
+	background: color-mix(in srgb, currentColor 5%, transparent);
+	border: 1px solid var(--border);
+	padding: 8px;
+	border-radius: 8px;
+	box-sizing: border-box;
+	min-width: 0;
+}
+.group textarea {
+	resize: vertical;
+	max-height: 48vh;
+}
+.line {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	flex-wrap: wrap;
+	justify-content: space-between;
+}
+.line > :first-child {
+	flex: 1;
+	min-width: 0;
+}
+.results {
+	max-height: min(28vh, 285px);
+	overflow-y: auto;
+	overscroll-behavior: contain;
+}
+.results button {
+	display: grid;
+	gap: 3px;
+	padding: 9px;
+	white-space: normal;
+}
+.results span {
+	font-size: 0.92em;
+	display: -webkit-box;
+	-webkit-line-clamp: 2;
+	-webkit-box-orient: vertical;
+	overflow: hidden;
+}
+.selection,
+.preview {
+	padding: 10px;
+	background: var(--tint);
+	border-radius: 11px;
+}
+.item + .item {
+	padding-top: 8px;
+	border-block-start: 1px solid var(--border);
+}
+.group button.primary:not(:disabled) {
+	background: #14775f;
+	color: white;
+	text-align: center;
+	padding: 8px;
+	width: 100%;
+}
+.group button:disabled {
+	opacity: 0.55;
+	cursor: default;
+}
+.preview details button {
+	display: block;
+	width: 100%;
+	margin-top: 5px;
+}
+.later {
+	margin-top: 8px;
+	cursor: pointer;
+}
+.later :is(small, output) {
+	display: block;
+	font-size: 0.95em;
+	margin: 8px 0;
+}
+.later input {
+	width: 100%;
+	padding: 8px;
+	font: inherit;
+	color: inherit;
+	background: transparent;
+	border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+	border-radius: 8px;
+	box-sizing: border-box;
+	margin-bottom: 8px;
+}
+.body blockquote {
+	margin: 8px 0;
+	border-inline-start: 3px solid #259780;
+	padding: 4px 10px;
+	user-select: text;
+}

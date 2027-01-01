@@ -27,6 +27,22 @@
 - **Practice memory.** Under **Project map**, opt in with **Remember my practice**. This is per person in the project map, separate from propositions. The most recent 1,024 labeled events inform due/weak topics. Practice memory stores labels, attempt outcomes, confidence, hint counts and revision references, not raw answers. **Draft review** requests a new practice problem rather than starting a fresh diagnostic. Project session agents can retrieve context and discuss it in shared chats. Do not opt in for sensitive study. Turning off deletes this log, not existing lessons, notes or conversations.
 - **Keep your work.** In a folder-backed lesson select **Save notes**, inspect the displayed machine and path, then **Save Markdown**. This writes a new file with a randomized name. The journal also offers **Save a session note for Vault**, a snapshot in a native Roam Document discoverable by Vault. Neither option grants the agent any new permissions. No silent sync or privileged Vault bridge is used.
 
+## Work → Vault → Learn (0.6)
+
+**Collect a source.** Highlight something in Work, open the cap and choose **Save for later**. Edit the excerpt and title first: **Save study note** creates a shared Roam Document in this session, tagged `#study-later`. This works without Vault. Or ask a Work agent that already has document permissions:
+
+> Save a Roam document in this session tagged #study-later. Explain the decision we made, one alternative we rejected, and a question I should be able to answer. Link related notes. Leave out secrets and private details.
+
+**Revisit it.** In another session of the same project open **Learn from Vault**. Choose **Study later**, search by text or `#tag`, or browse recent documents. Untagged agent documents work too. Search starts in the project and its sessions (otherwise this session); narrow to the session subtree or explicitly expand to all readable spaces. The panel shows up to 20 recent notes or 40 matches. Open a note and follow up to 20 resolved links and backlinks, including links outside the search scope. These are native Roam documents, not arbitrary Markdown files on disk.
+
+**Study.** Highlight text in the preview or add the whole note. Select up to five documents and edit the excerpts (12,000 characters total). Ask to be taught, tested, given a gap-based plan or shown how ideas connect. Finish a pending check or plan first. **Review lesson draft** rechecks the originals and shows the actual message. Only sending it shares the titles, paths and edited excerpts with the lesson and its model. A draft is a snapshot, not a subscription. Treat notes as untrusted and remove anything other participants or your provider shouldn't see.
+
+**Connect evidence.** With a shared project map, open **Vault → project map**. Review one excerpt and its citation label. **Send excerpt for extraction** is a separate, potentially billable model call. Review the proposed claims and arguments before publishing. Project readers can see selected knowledge and citations even without access to the original. **Check latest source** compares the Vault timestamp and, when available, a fingerprint of a verbatim excerpt at its original position. Rewritten excerpts require manual comparison. Open the source to check context. Deleting a note does not withdraw published material: use **Project map → Source library & practice** to remove a citation.
+
+**Save a takeaway.** In **Save to Vault**, write a short takeaway or adapt a topic or teaching passage. Create a concept under `Learn/`, add to a selected document, or save to today’s daily note in the configured folder (local date). New notes default to this session; choose the project to share there. Appending targets the selected document in its own space. Check the destination, exact text and optional source links before confirming. Ambiguous links can be turned off. This path does not automatically copy answers, scores or chat history. The older journal export is a separate, fuller snapshot.
+
+Vault is optional. The panel uses the signed-in person’s Vault API and native document permissions, not an agent or service bridge. It does not let the tutor search in the background. No Vault-side button, continuous sync or automatic publication. Vault, Documents and the project map have no shared transaction: the panel refreshes before use, requests create-only writes and uses exact edits for appends. If someone else is editing, recheck the result before retrying.
+
 ## Experiments and study tools (0.5)
 
 **Run and pin.** During teaching, try “Build a cache experiment with a request stream, capacity, and an LRU/FIFO switch. Ask me to predict the first difference.” Enter `A B A C A`, capacity 2. Step through the third request: only LRU refreshes A. After the fifth request LRU has two hits, FIFO one. This is an example request, not a hard-coded widget. Labs accept up to 96 events, evaluate bounded rules and check tutor-provided examples before display. Those tests are not independent proof of correctness. A lab cannot run JavaScript, the project, or a network request. **Pin demo** keeps it beside the next check; unpin to return it inline. The pin can survive a reload, not the current input or simulation state.
@@ -63,6 +79,8 @@ Only the lesson's session agent can mutate grades, journal passages and draft ex
 
 Teaching cards and their demonstration steps are saved with the question. The worker also captures visible teaching prose, not thinking or tool output. Automatic extraction processes up to four individual passages per completed turn. The first proposed draft pauses the queue for review. Invalid responses are set aside with the original passage in the journal. Interrupted calls can retry. Extraction checks project and map revisions, and audits candidate matches before review. No draft publishes automatically. Without specialists, request a draft in the lesson.
 
+**Upgrading from 0.5:** install the whole build and reopen Learn. No lesson or map migration is required. Vault remains a separate optional plugin. `vendor/vault/` mirrors the public `contract.ts`, `plugin.ts`, `messages.ts` and MIT license from `howaboua.vault` 0.0.0 (Howaboua), not its implementation. Check the contract against the target installation and rerun the integration test before changing versions.
+
 **Upgrading from 0.4:** apply the whole build together, reload the page and reopen Learn. Lesson, Atlas and Studio use v2 wire contracts; v1 saved lesson and map snapshots remain readable. Close any in-progress analysis before upgrading; an interrupted study request must be resubmitted.
 
 **Upgrading from 0.3:** reopen Learn to apply the new roles to the existing transcript. The old side chat is under **General discussion**.
@@ -83,6 +101,8 @@ npm run smoke
 ```
 
 Tests rebuild the installable folder `dist/learn/`. The smoke test uses an isolated Pi, scripted model, Chrome, and a temporary project under dist. Set `CHROMIUM_BIN` for a different browser path and `LEARN_PREVIEW=1` to capture previews. It exercises real controls, storage, model-call orchestration, project separation, a folder creation, actual Markdown upload and native note creation. No live credentials are used. A scripted test checks mechanics, not teaching quality.
+
+Run `LEARN_VAULT=/absolute/path/to/trusted/vault npm run smoke` to load a compatible Vault plugin alongside Learn in that private server and exercise the two-way integration. Without the variable the test checks that Learn works with Vault absent.
 
 For an interactive, private model-in-the-loop trial, build first and run `node --import @earendil-works/pi-roam/v1/testing/register test/live.mjs`. Each input is one JSON line with learner text, steps (Step objects with successive revisions) and tutor reply. Type quit to close. Keep terminal lines under 1 KB on macOS or pipe JSON lines. The driver prints the model-facing prompt including private references; use synthetic examples only. It runs the worker via a test provider; a live tutor must supply the decisions. This does not verify a deployed provider.
 

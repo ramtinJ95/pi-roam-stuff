@@ -89,6 +89,13 @@ it("Work, Learn and side chat have separate histories, tools and prompts across 
 			name: "Test sender",
 		});
 		assert.match(first.results().at(-1).text, /Wait for a person/);
+		h.respond([
+			batch(asTool("probe", { action: "evaluate", revision: 1, verdict: "miss", feedback: "wrong" })),
+			say("Stopped"),
+		]);
+		await first.ask("Learn from Vault (quoted sources):\n> an old note", ctx);
+		assert.match(first.results().at(-1).text, /not an answer or approval/);
+		assert.equal(state().pending.askedAt, at);
 		for (const command of [
 			"Start practice. Use these project map propositions only: n_1.",
 			"Start practice on these project map propositions: n_1.",
