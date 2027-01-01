@@ -6,87 +6,90 @@
 
 ```mermaid
 flowchart TB
-  Human[Human in Roam] --> PM[Igor Bot: project manager]
+  Human[Human in Roam] --> PM[Bot: project manager]
   PM <--> |Brief and verified outcome| Main[Native session: main agent]
   Human --> Main
   PM <--> Vault[Project Documents in Vault]
-  PM <--> Feed[Project Feed]
+  Main --> |Authorized project updates| Feed[Igor’s Feed]
   Main <--> |Plan and evidence| Board[Session Comms Board]
   Main <--> |Research, code and review| Native[Native subagents]
   Native <--> Board
   Main --> |Explicit external assignment| Plugin[Rex Workers: Roam plugin]
-  Plugin --> |Attributed updates| Board
   Plugin <--> |Human decisions| Ask[Ask and Inbox]
-  Plugin <--> |Scoped RPC and events| Service[Local execution service]
+  Plugin <--> |Scoped requests and mail| Service[Rexherd session board]
   Service <--> CLI[External CLI in a Rex terminal]
   Human --> |Open existing terminal| CLI
   Plugin --> |Report, not acceptance| Main
 ```
 
-- A project is a place to keep vision, documents and access rules. The optional PM is an Igor Bot with its own conversation. It can use native explorers for research and administration. Making a work session and sending its first brief are **two operations**. Retain the session ID and check both before retrying.
-- A work thread is a native Roam session. Its main agent can implement directly; native subagents handle scoped work. One session has one Comms Board. A Board thread is a piece of work, not another controller. Notes are checkpoints. A PM receives a direct result, not a notification inferred from Board or Feed. Project Feed is a record of milestones, not the command channel. Explicit mentions can wake agents.
-- Use Igor's Ask for decisions, Cards for interactive views, Vault over Roam Documents for durable knowledge and Routines for authorized schedules. No cloned stores. [Pstack](integrations/pstack/README.md) is pinned and translated on demand. Only the main agent runs poteto-mode, never implicitly in a child.
-- Rex owns the PTY, session and connectivity. [Rex Workers](plugins/rex-workers/) is a narrow Roam client of [the execution service](bridge/). It imports only the Rex API client from the neighboring repository. **Rexherd** and Pi CLI remain independent terminal-first workflows. Neither is a Roam execution profile.
+- A project is a place to keep vision, documents and access rules. The optional PM is a bot with its own conversation. It can use native explorers for research and administration. Making a work session and sending its first brief are **two operations**. Retain the session ID and check both before retrying.
+- A work thread is a native Roam session. Its main agent can implement directly; native subagents handle scoped work. One session has one Comms Board. A Board thread is a piece of work, not another controller. Notes are checkpoints. A PM receives a direct result, not a notification inferred from Board or Feed. Feed is a record of milestones, not the command channel. Explicit mentions can wake agents.
+- Use Ask for decisions, Cards for interactive views, Vault over Roam Documents for durable knowledge and Routines for authorized schedules. No cloned stores. [Pstack](integrations/pstack/README.md) is pinned and translated on demand. Only the main agent runs poteto-mode, never implicitly in a child.
+- Rex owns the PTY, session and connectivity. [Rex Workers](plugins/rex-workers/) is a Roam client of Rexherd, not a second CLI manager. Native Pi CLI remains available directly in Rex but is not a Roam worker profile.
 
-## Project Feed
+## Feed
 
-[Activity](integrations/igor/activity/) extends Igor’s staged Feed. No second feed, database or inference loop. Each scoped post carries its real workspace ID. A clickable name tag and the project picker use that ID, not text, folder, model or session name. Search and global tag lookup also match current project names; name matches can be ambiguous, so use the picker for an exact filter. Ordinary topic tags narrow the selected project. The Coding sidebar keeps the built-in rows for Feed, Vault and Routines; Feed adds only a real notification dot.
+Igor’s `howaboua.feed` owns the timeline, composer, posts and access checks. The main agent uses the existing Feed tool directly. It resolves project scope from the chat’s parent, not a name or hashtag. Omitting `scope` on a new post defaults to global. Mentions can wake agents. The [posting rules](instructions/AGENTS.md) are guidance, not an access control or a guarantee of delivery. There is no custom picker, event listener, chat parser or backfill.
 
-- A live Roam project selection sees new project IDs. First main-agent requests start work threads. The server ignores start IDs minted before it loaded (Roam 1.12 makes UUIDv7s); no imports on reload, rename or restore. Feed request IDs deduplicate by project, session start or generating task.
-- Only a normal final answer from the main agent can announce a project outcome. Its first line must pair **Milestone:** with **Verified:** (a meaningful outcome and a passing check), **Significant finding:** with **Impact:** (a confirmed review risk and consequences), or **Owner needed:** with **Action:** (blocked work requiring the owner). These become **#milestone**, **#review** and **#blocked** respectively. A missing or empty field, overlong summary (>360 characters), or removal of the required detail by redaction suppresses the post. Routine implementation, review completion and run errors are not triggers. The agent judges significance and supplies evidence. The integration checks the format, not the truth of the report; no automatic acceptance.
-- The server checks the actual direct parent, single-person Pi, session and Feed settings. Private **sessions**, bot homes, root chats and subagents do not auto-publish work. A private **project** can still have project-visible work sessions. Automatic updates carry no live mentions or link previews. The session name and one-line summary are project data, not secret-safe storage. Existing posts stay in their original audience. Disable the Feed post switch to suppress new automatic updates.
-- The agent Feed tool defaults new posts, quotes and scheduled posts to its Coding project, otherwise global. Replies inherit the original scope. Explicit global posts are still possible. The UI scopes new posts when a project is selected. Use Board and direct delivery for operational records: the observer is best effort, not a durable outbox. An outage, reload or crash can miss an event.
+For this setup, copy the rules into `~/.config/pi/AGENTS.md` on the Roam server. Merge with existing instructions rather than overwriting them; `AGENTS.override.md` takes precedence. Remove just this section to roll back. Roam reads this file across sessions when **AGENTS.md files → Home folder on this Pi’s machine** is enabled. The rules only apply to project updates and do not opt any project in. Check the effective file list in place settings; a nearer override can disable it. Editing the repo copy alone does not change the installed file.
 
 ## Admission and placement
 
-Desktop Pi Roam 1.12.0 loads a server, worker and web facet. Server admission requires a single-person Pi, current session rights and either an owner page with Send or that session's worker with Configure. Returns recheck both. The composer is contextual; ordinary native work never requires a live bridge, a CLI account or an eligible Studio folder.
+Desktop Pi Roam 1.12.0 loads a server, worker and web facet. Server admission requires a single-person Pi, current session rights and either an owner page with Send or that session's worker with Configure. Returns recheck both. The composer is contextual; ordinary native work never requires Rex, a CLI account or an eligible project folder.
 
-Only main agents see the external tools. The worker's routing policy keeps ordinary tasks native. There is also a hard launch gate: the delegate tool calls Igor Ask for the resolved machine, exact folder, CLI and formatted brief. Only the matching affirmative selection without a qualification proceeds. A missing Ask tool, dismissal or refusal does not authorize anything. The owner form takes an explicit selection and confirmation instead. No fallback harness.
+Only main agents see the external tools. The worker's routing policy keeps ordinary tasks native. There is also a hard launch gate: the delegate tool calls Ask for the resolved machine, exact folder, CLI and formatted brief. Only the matching affirmative selection without a qualification proceeds. A missing Ask tool, dismissal or refusal does not authorize anything. The owner form takes an explicit selection and confirmation instead. No fallback harness.
 
-The server resolves the actual conversation through the session worker, including its effective location, local **This device** identity and current Work grant. It filters discovery and repeats resolution at launch. Studio maps only an exact authorized direct child of `~/personal/roam-projects`. A basename, similar remote path, nested folder, symlink or unrelated project is not enough. The service validates the registered path and rechecks placement on claim. No tool-supplied project, scope, arbitrary cwd, argv or environment. The private Workshop's fixed scripted demo is a separate exception, not a live mapping. Live remote placement is deliberately unavailable until an explicit mapping exists.
+The server resolves the actual conversation through the session worker, including its effective location, local **This device** identity and current Work grant. It filters discovery and repeats resolution at launch. The desktop client maps only an exact authorized direct child of `~/personal/roam-projects`. A basename, similar remote path, nested folder, symlink or unrelated project is not enough. The client validates ownership and rechecks the approved folder before launch. No tool-supplied project, scope, arbitrary cwd, argv or environment. Live remote placement is deliberately unavailable until an explicit mapping exists.
 
-Studio workers edit the actual files. Do not assign overlapping writes. A contractor gets a scoped prompt, not Roam's conversation, credentials, Board access or an independent delegation grant. This limits what the bridge forwards, **not** what a same-user process can read. Local shell access, installed harness settings and credential stores remain trusted. Protocol checks aren't OS isolation. No work/home bridging.
+Rexherd workers edit the actual files. Do not assign overlapping writes. A contractor gets a scoped prompt, not Roam's conversation, credentials, Board access or an independent delegation grant. This limits what Roam forwards, **not** what a same-user process can read. Local shell access, installed harness settings and credential stores remain trusted. Protocol checks aren't OS isolation. No work/home bridging.
 
 ## Contract
 
-The Roam server alone opens the private service socket. One newline-delimited JSON request per connection: `{id, method, params}` → `{id, result}` or `{id, error:{code,message}}`. Subscriptions start with the authoritative snapshot then stream changed task revisions. Browser subscriptions are session-scoped. The server alone consumes the all-session stream for returns. The low-level service is trusted; never expose or reuse its socket across Pi instances.
+Desktop Roam owns a private Node child over IPC, not a separately installed service. It imports the adjacent Rexherd client unmodified, including its dynamic user-profile loader (not bundled into Roam). Only the server knows the executable paths, local Unix endpoint and expected host ID. There is no focus lookup, autostart, network route or secondary Rex configuration. Host ID detects a mismatch; it does not authenticate another user.
+
+Each approved request maps to one dedicated Rex session and one virtual controller on its version-2 board. The controller is an address for mail, not another agent or a terminal. `Herd.run` starts one `general` worker in a tab. Roam can only operate on that owned block and assignment sequence. Rexherd holds the authoritative question and result. The client follows scoped events, rechecks pending mail on reconnect, persists a result before acknowledging it, and never types into a PTY.
+
+Private receipts in `~/Library/Application Support/rex-workers/default/` bind each request to the original session, conversation, place, brief, board, task sequence and latest display state. Protect these files as project data. A receipt is reserved before launch. A crash during launch is **not** permission to retry; inspect Rex. Stopping Roam disconnects the client, not the workers. Recovery across a Rex server restart is different: Rexherd can interrupt tasks and its mail persistence is optional. No silent relaunch.
 
 | Operation | Boundary |
 | --- | --- |
 | discover | Return matching machine, harness profiles, workspace and capabilities. An executable is not proof of login. |
-| delegate | Goal, constraints, acceptance, context/references, expected artifacts, verification; machine, profile and optional name. The host adds project/place, session scope, conversation, workspace and retry key. The service assigns an ID and Rex location. |
-| inspect | `list` for this session; `inspect` maps to the service's `get` by task ID. Never derive identity from a terminal label. |
+| delegate | Goal, constraints, acceptance, context/references, expected artifacts, verification; machine, profile and optional name. The host adds project/place, session scope, conversation, workspace and retry key. The receipt stores the ID and Rex location. |
+| inspect | `list` for this session; `inspect` maps to the client's `get` by task ID. Never derive identity from a terminal label. |
 | reply | Match an open assignment and question ID. Only a factual clarification can be answered by its originating agent. Human decisions use Inbox or the owner pane. |
-| cancel | Explicitly close the assigned block. No rollback of file changes. Remote cancellation and answers pause during an operator lease. |
+| cancel | Explicitly close the assigned block. No rollback of file changes. Opening a terminal doesn't pause replies. |
 | open | Owner click only. Resolve the real session ID and open that exact terminal, not a new process or a pasted command. |
 
-The tool namespace is `rex_workers__tools`. A durable tool invocation hashes its session, task and call identity into the request key; the owner form uses a UUID. The service rejects changed payloads under the same key. A new model call is a new intent: reconcile before retrying. Profiles are Claude Code and Codex CLI (stdio MCP), and Antigravity (provisional terminal callback). See [adapters](adapters/README.md).
+The tool namespace is `rex_workers__tools`. A durable tool invocation hashes its session, task and call identity into the request key; the owner form uses a UUID. The client rejects changed payloads under the same key. A new model call is a new intent: reconcile before retrying. Rexherd supplies the Claude Code mod and the Codex and Antigravity hooks and tools. These must be installed and trusted separately. Codex and Antigravity can need a turn or an inbox read to receive replies.
 
 ## Events and acceptance
 
 | Observation | Action in Roam |
 | --- | --- |
-| starting → working | The Rex launcher claimed its assigned block. This is not proof of authentication. |
-| progress | Explicit milestones update the pane and #rex, without an inference turn. |
-| question | `ask` creates a durable Igor Inbox request when enabled. A nonempty response goes only to the same open question. The live pane is the fallback. `clarify` routes factual questions to the assigning conversation; manual assignments have no model parent. |
+| starting → working | Rexherd tracked a worker block. This is not proof of authentication. |
+| activity | Rex status hints update the pane without an inference turn. |
+| question | `ask` creates a durable Inbox request when enabled. A nonempty response goes only to the same open question. The live pane is the fallback. `Context: ` at the start of an ordinary Rexherd question routes factual questions to the assigning conversation; manual assignments have no model parent. |
 | attention | Native blocked/error hints surface in the UI when the terminal emits them. Not all CLIs signal prompts. Sign-in, trust and permissions stay in Rex. |
-| completed | Explicit `report` only. UI says **Reported**. A tool assignment wakes the original conversation; manual dispatch writes a passive card. The terminal may still be open. |
+| completed | A Rexherd `report`, including one submitted by a native harness hook. UI says **Reported**. A tool assignment wakes the original conversation; manual dispatch writes a passive card. The terminal may still be open. |
 | failed / cancelled | Exit without report or explicit cancellation, respectively. Neither is success. |
 | disconnected | Unknown outcome. Restore the stream and reconcile by ID. Do not start a replacement or infer completion. |
 
-[Comms staging](integrations/igor/board.mjs) adds a small optional sink to a **copy** of the pinned worker. Its public pane writer is people-only. The sink uses the actual Board engine with an external attribution, checks the Board switch, and refreshes the normal view. A durable per-assignment record maps revisions to a #rex thread and outstanding Ask task. No automated post pretends to be a person; no report closes a thread. Closing a duplicate question, operator takeover or cancellation invalidates stale replies. On reconnect, intermediate progress may be lost, but a recovered outcome must not duplicate a report, model turn or Board entry.
+Use Rex Workers for external updates and the Board for native coordination. A per-assignment record tracks revisions and outstanding Ask tasks. No automated post pretends to be a person; no report closes a thread. Settling a question or cancelling an assignment invalidates stale replies. On reconnect, intermediate progress may be lost, but a recovered outcome must not duplicate a report or trigger another model turn.
 
 The orchestrator reviews the actual diff or artifact against the original criteria, asks native reviewers where appropriate, runs the checks and reports verified scope, blockers and gaps directly. That is a work-session responsibility, **not** an automatic acceptance flag or proof that a model followed instructions. The PM and user decide whether to accept. Manual dispatch leaves that job with the owner.
 
 ## Installation and rollback
 
-1. Prepare [Igor](integrations/igor/README.md) and [pstack](integrations/pstack/README.md). Run `./lab check`. The app runtime supplies Node; no global installation required.
-2. Run `./lab stage-desktop` to build a fresh tree. It includes the pinned Comms copy plus the Board sink, the project Feed and sidebar overlay, and the server-only Studio endpoint. Review the diff against `~/.config/pi/server/default/plugins`. Do not edit the verified upstream stage. If Igor changes the integration point, review the overlay and drive a real Board post before upgrading.
-3. Save existing managed copies outside the plugin root and replace only intended folders. Deploy **agent-comms and rex-workers together** for a contract change; deploy **feed, routines and vault** for the project Feed/sidebar overlay. With the matching desktop runtime run `pi-roam apply --pi default` and `pi-roam plugin list --pi default`. Keep unrelated plugins, accounts and provider settings untouched. Restore saved directories and apply again to roll back.
-4. Plugin reload and service upgrades are separate. Check `./lab inspect` before stopping anything. For compatible service-only updates, `./lab reconnect studio` reconnects to the existing Rex server. A full `./lab down` ends **all** its terminals. Keep prior bridge source for a coordinated rollback. Don't restore an old snapshot over newer work.
+1. Install the necessary [external plugins](roam-dependencies.json) independently. This repo does not build, patch or update them. For Rex Workers, set up the adjacent `../rex-stuff` checkout, start regular Rex with Rexherd and verify each CLI integration.
+2. Run `./manage check rex-workers`. To include the optional pstack integration, [sync pstack](integrations/pstack/README.md) first, then run `./manage check`. Tests use disposable directories and no paid model.
+3. Run `./manage stage`. The printed private directory contains only Rex Workers, without tests. Rex Workers pins the default Pi's local Rex host and installed executable paths. Don't distribute that generated copy to another Mac.
+4. Check for active assignments before replacing anything. Compare the chosen folder with its installed copy in `~/.config/pi/server/default/plugins`. Move the old folder outside the plugin root for rollback, then copy the new folder into place. Never replace the entire root or overlay a directory containing removed files.
+5. Run `pi-roam apply --pi default` and `pi-roam plugin list --pi default` with the matching desktop runtime. To roll back, restore the previous plugin folder and apply again. Preserve receipts and project files. Remove the private staging directory once verified.
 
-## Walkthrough
+The adjacent Rexherd checkout is a live code dependency. Review upgrades and test the pair before switching. Restage if the Rex host, executable locations or Pi installation moves.
 
-- **Live desktop:** with Studio stopped and no socket, a native Roam agent using Claude Sonnet wrote and tested a module. Independent checks confirmed the total and empty case. With Studio running, a manual Claude Code review used the exact same folder and returned a structured report. The Board attribution was Claude Code; the thread remained open. The app opened the same session via card and composer, including after reconnect. Closing the terminal removed the shortcut.
-- **Isolated Workshop, scripted inference:** real Bot → new session + initial message → native scout → Board → forwarded Rex assignment → Ask → report → fresh native reviewer → direct PM delivery. Disconnecting the tunnel while blocked showed unknown state and recovered the same assignment. In a separate run, Roam was paused, the terminal answered, and the artifact was moved aside after the report. The reviewer rejected it and told the PM not to accept. Replay after restart produced one report in chat and one on the Board.
-- **Boundaries:** an isolated executable exercised launch refusal, confirmation, cancellation and pending Ask withdrawal. No authenticated Codex CLI or Antigravity walkthrough, real second host, physical phone, or paid unattended PM loop. The [Workshop](WORKSHOP.md) and [transport](transport/README.md) describe their test boundaries.
+## What the checks prove
+
+The Rex Workers suite connects an isolated Roam server to a private Rex server using the production IPC path and native Rexherd board. The worker is an interactive test process, not an authenticated CLI. Tests cover permissions, missing approval, delivery, recovery, cancellation and scoped replies.
+
+Before relying on a new CLI, start with one approved read-only assignment in an eligible project. Check the real folder, the terminal in Rex, the returned report and the evidence yourself. A binary on disk is not proof of working sign-in, trusted hooks or correct delivery.

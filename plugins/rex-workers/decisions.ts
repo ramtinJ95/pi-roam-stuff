@@ -55,7 +55,7 @@ export const Decision = defineTask<Input, State, null>({
 						await chord(async root => {
 							const client = await root.get(Fleet, { session });
 							const task = await client.get({ taskId }, root);
-							if (task.state === "blocked" && !task.manual && task.question?.id === questionId)
+							if (task.state === "blocked" && task.question?.id === questionId)
 								await client.reply({ taskId, questionId, text }, root);
 						}, ctx);
 					} catch (error) {

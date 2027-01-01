@@ -1,0 +1,14 @@
+{
+  "feed": "howaboua.feed",
+  "agent-comms": "howaboua.comms",
+  "ask": "howaboua.ask",
+  "bots": "howaboua.bots",
+  "cards": "howaboua.cards",
+  "vault": "howaboua.vault",
+  "better-skills-tool": "howaboua.skills",
+  "guardian": "howaboua.guardian",
+  "routines": "howaboua.routines",
+  "subdir-agents": "howaboua.nested-agents-md",
+  "codex-provider": "howaboua.openai-responses",
+  "codex-conversion": "howaboua.pcc"
+}

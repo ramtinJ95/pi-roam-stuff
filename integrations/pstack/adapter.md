@@ -23,7 +23,7 @@ decision. Never invent tool calls, results or an alternative transport.
 2. Resolve `/name` or a named bundled skill by reading
    `.pi/pstack/upstream/skills/<name>/SKILL.md`, not by invoking a command.
    Resolve links relative to the file. Read only relevant leaf principles and
-   references. The pstack swarm skill is a reference, never invoke Igor's /swarm.
+   references. The pstack swarm skill is a reference, never invoke /swarm.
 3. Work within the available host. Verify against the actual artifact. Review
    delegated changes, not just status. Report outcomes, evidence, decisions,
    gaps and blockers directly to the requester, including the PM if applicable.
@@ -50,11 +50,11 @@ decision. Never invent tool calls, results or an alternative transport.
   Share file_attachments as scoped paths if accessible. For is_background or run_in_background,
   await the host report without polling. For resume, reconcile the original
   assignment_id before retrying. A disconnect or terminal exit isn't a result.
-- In Roam use Igor's Comms Board if available for this session's threads;
-  the bridge attributes Rex progress in #rex. Link the assignment from the work thread, without duplicating updates. Directly deliver urgent actions and
+- In Roam use Comms Board if available for this session's threads;
+  link the assignment from the work thread, without duplicating updates. Directly deliver urgent actions and
   reports. Use Comms Notes for checkpoints, Vault for approved lasting decisions.
   No Feed. Without these tools keep a short task checklist in the conversation.
-- AskQuestion maps to Igor's Ask / Roam Inbox when available, otherwise ask the
+- AskQuestion maps to Ask / Roam Inbox when available, otherwise ask the
   person directly. Omit allow_multiple if unsupported. Route Rex questions
   via Ask for human decisions. Reply to factual clarifications by taskId and questionId only while verified open;
   if already answered or taken over in Rex, pause and reconcile, never answer

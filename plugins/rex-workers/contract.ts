@@ -13,7 +13,7 @@ export const fields = {
 };
 const paragraph = str({ min: 1, max: 2400 });
 const assignment = {
-	machine: label, profile: oneOf("claude", "codex", "agy", "demo"), name: opt(label),
+	machine: label, profile: oneOf("claude", "codex", "agy"), name: opt(label),
 	goal: paragraph, constraints: paragraph, acceptance: paragraph,
 	context: paragraph, artifacts: paragraph, verification: paragraph,
 };
@@ -23,10 +23,9 @@ export function formatBrief(args: Delegate) {
 	return (Object.keys(fields) as (keyof typeof fields)[]).map(k => fields[k] + ": " + args[k].trim()).join("\n");
 }
 export const launchers = new Map([
-	["demo", "File inspection · scripted"], ["claude", "Claude Code"],
+	["claude", "Claude Code"],
 	["codex", "Codex CLI"], ["agy", "Antigravity"],
 ]);
-export const isLive = (profile: string) => profile !== "demo";
 export const TargetList = obj({ targets: arr(obj({
 	machine: key, project: key, workspace: str(), profiles: arr(key), capabilities: arr(key),
 })) });
@@ -42,14 +41,14 @@ export const Task = obj({
 	createdAt: int(), updatedAt: int(), revision: int(),
 	location: opt(obj({ session: str(), block: str(), window: opt(str()) })),
 	question: opt(obj({ id: key, text: str(), route: opt(oneOf("owner", "agent")) })),
-	report: opt(str()), error: opt(str()), activity: opt(str()), manual: opt(bool()),
+	report: opt(str()), error: opt(str()), activity: opt(str()),
 });
 export type Task = Static<typeof Task>;
 export const TaskList = obj({ tasks: arr(Task) });
 export function rexLink(task: Task) {
 	if (task.terminalOpen === false || (task.state === "completed" && !task.terminalOpen)) return;
 	const id = task.location?.session;
-	if (task.machine !== "studio" || !id || !/^session:[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id)) return;
+	if (task.machine !== "rexherd" || !id || !/^session:[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id)) return;
 	return "rex://session/" + id;
 }
 
@@ -63,7 +62,7 @@ export const Notice = fleet.entry<Task>("notice");
 
 // Bound to a session by the owner page's route or the worker runtime, and checked by admission.
 export const Fleet = fleet.remote("fleet", {
-	version: 2,
+	version: 3,
 	params: { session: SessionId },
 	hostAddress: () => Server(),
 	admission: obj({}),

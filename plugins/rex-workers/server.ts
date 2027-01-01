@@ -8,13 +8,13 @@ import {
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { callerKey, OwnerAccess, People, RolePersons, ServerRuntime, SessionAccess } from "@earendil-works/pi-roam/v1/server";
 import { SessionControl } from "@earendil-works/pi-roam/v1/sessions";
-import { fields, formatBrief, Inbox, Fleet, isLive, launchers, Notice, rexLink, TargetList, Task, TaskList } from "./contract.ts";
+import { fields, formatBrief, Inbox, Fleet, launchers, Notice, rexLink, TargetList, Task, TaskList } from "./contract.ts";
 import { fleet } from "./plugin.ts";
-import { call, changes } from "./socket.ts";
+import { call, changes } from "./native.ts";
 
 const refused = deny("Rex Workers requires a live session on a single-owner Pi.");
 const approved = allow({});
-const uiRequest = /^ui:(?:live:)?(?:([1-9][0-9]{0,19}):)?[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
+const uiRequest = /^ui:live:([1-9][0-9]{0,19}):[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
 const toolRequest = /^tool:([1-9][0-9]{0,19}):[0-9a-f]{64}$/;
 type View = { connected: boolean; tasks: Task[]; issue?: string };
 
@@ -25,12 +25,10 @@ export default defineFacet((host) => {
 			const { targets } = await call(session, "discover", {}, TargetList, ctx);
 			const origin = await runtime.value.host.root(async root =>
 				(await root.get(Inbox, { session })).origin({ conversation }, root), ctx);
-			// Workshop demos operate only on fixed disposable seeds. A remote
-			// path with the same spelling as a local one is never a Studio match.
+			// A similarly named remote directory is never a local grant.
 			const bound = targets.flatMap(t => {
-				const profiles = t.profiles.filter(p => launchers.has(p) && (p === "demo"
-					? t.machine !== "studio" && t.project === "playground"
-					: origin.local && t.workspace === origin.folder && (t.machine === "studio" || t.machine === "local")));
+				if (!origin.local || t.workspace !== origin.folder || t.machine !== "rexherd") return [];
+				const profiles = t.profiles.filter(p => launchers.has(p));
 				return profiles.length ? [{ ...t, profiles }] : [];
 			});
 			return { targets: bound, place: origin.place };
@@ -44,7 +42,7 @@ export default defineFacet((host) => {
 					if ((byId.get(task.id)?.revision ?? -1) <= task.revision) byId.set(task.id, task);
 				}
 				live.set({ connected: true, tasks: [...byId.values()] });
-			}, () => live.set({ ...live.value, connected: false, issue: "Service disconnected. Reconnecting…" }), ctx));
+			}, () => live.set({ ...live.value, connected: false, issue: "Rexherd client disconnected. Reconnecting…" }), ctx));
 		}
 		return {
 			live: self.derive([live], ([state]) => state),
@@ -72,7 +70,7 @@ export default defineFacet((host) => {
 				const manual = uiRequest.exec(args.requestId);
 				const tool = toolRequest.exec(args.requestId);
 				const conversation = (principal.kind === "person" ? manual : tool)?.[1] as ConversationKey | undefined;
-				if (!conversation || (manual && isLive(args.profile) !== args.requestId.startsWith("ui:live:")))
+				if (!conversation)
 					throw forbidden("Rex Workers: explicit confirmation or durable tool invocation required.");
 				const { targets, place } = await available(conversation, ctx);
 				const target = targets.find(t => t.machine === args.machine && t.workspace === args.workspace &&
@@ -92,7 +90,7 @@ export default defineFacet((host) => {
 			if (!session || session === "*" || principal.kind === "server" ||
 				(principal.kind === "worker" && principal.session !== session)) return constant(refused);
 			// A participant could prompt an agent with ambient rights. Refuse even indirect
-			// use when *any* other person has a role anywhere on this trial instance.
+			// use when *any* other person has a role anywhere on this Pi.
 			const people = self.get(RolePersons, { workspace: PI_WORKSPACE }).persons;
 			const key = callerKey(principal);
 			const access = self.get(SessionAccess, { session, callerKey: key }).answer;
@@ -103,7 +101,7 @@ export default defineFacet((host) => {
 		},
 	});
 
-	// Never held by a browser: replay the authoritative snapshot whenever the socket
+	// Never held by a browser: replay the authoritative snapshot whenever the client
 	// reconnects. Durable request IDs also cover restart or an acknowledgement lost in flight.
 	contribute(host, fleet.id("returns"), (self) => {
 		const runtime = self.registry(ServerRuntime);
@@ -112,10 +110,9 @@ export default defineFacet((host) => {
 			let failed = false;
 			for (const task of tasks) {
 				const key = noticeId(task);
-				const version = task.manual ? key + ":manual" : key;
-				if (!key || !version || sent.get(task.id) === version) continue;
+				if (!key || sent.get(task.id) === key) continue;
 				try {
-					if (await deliver(runtime.value.host, task, key, ctx)) sent.set(task.id, version);
+					if (await deliver(runtime.value.host, task, key, ctx)) sent.set(task.id, key);
 				} catch (error) {
 					if (ctx.abortSignal?.aborted) return;
 					reportError("Rex Workers: session delivery failed; retrying", error, ctx);

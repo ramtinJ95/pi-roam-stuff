@@ -4,9 +4,9 @@ A person should be able to build a whole application in Roam without knowing Rex
 
 ## One project, one place to make decisions
 
-- **Project continuity:** an Igor Bot can hold the vision, organize research, maintain documents, and open work threads. It can ask native explorers for research, documentation and administration. The human can also start a session directly.
+- **Project continuity:** a project bot can hold the vision, organize research, maintain documents, and open work threads. It can ask native explorers for research, documentation and administration. The human can also start a session directly.
 - **Execution:** one work thread is one native Roam session. Its main agent is a capable implementer, not a dispatcher. It can do the work itself or coordinate native subagents for research, implementation and independent review.
-- **Collaboration:** the session Board coordinates the effort. Notes are checkpoints, not the project's source of truth. Project Documents, browsable in Vault, hold durable decisions. Feed brings people, bots and high-level project milestones together. Project identity comes from Roam, not a chat title. After project and work-thread announcements, highlight verified outcomes, significant review risks and decisions requiring the owner. Keep routine implementation, clean reviews, tool and subagent traffic on the Board or in chat. A Feed post is not a delivery receipt.
+- **Collaboration:** the session Board coordinates the effort. Notes are checkpoints, not the project's source of truth. Project Documents, browsable in Vault, hold durable decisions. Feed brings people, bots and high-level project milestones together. Project identity comes from Roam, not a chat title. When the owner opts in, the main agent follows the [Feed rules](instructions/AGENTS.md) to announce new projects, work threads, verified outcomes, significant review risks and decisions requiring the owner. Keep routine implementation, clean reviews, tool and subagent traffic on the Board or in chat. A Feed post is not a delivery receipt.
 - **Human direction:** use Ask for decisions, Cards for interactive views, and Routines for deliberately scheduled work. Neither a methodology nor an agent creates permission to spend, publish, share, schedule or change scope.
 - **Completion:** the native orchestrator checks the actual artifact against the brief, runs the relevant checks and reports evidence and gaps to the requester. The PM and human retain acceptance authority.
 
@@ -24,15 +24,15 @@ A person should be able to build a whole application in Roam without knowing Rex
 
 ## Example: a finance dashboard
 
-The PM opens a native work session with a link to the vision in Vault. A native scout researches the data format. The main agent sets out the plan on the Board and implements the backend. The user specifically requested Claude Code for the frontend, so the agent sends only that scope, relevant references and required evidence. The owner approves it. The resulting #rex updates are attributed to the CLI, not to the human.
+The PM opens a native work session with a link to the vision in Vault. A native scout researches the data format. The main agent sets out the plan on the Board and implements the backend. The user specifically requested Claude Code for the frontend, so the agent sends only that scope, relevant references and required evidence. The owner approves it. The resulting updates are attributed to the CLI, not to the human.
 
 The user answers a design decision in Ask and can inspect the live CLI from Roam. A native reviewer checks the returned changes, and the orchestrator runs an integration test. If the check fails, the work is still open, even if the CLI submitted a confident report. The orchestrator returns the verified result or blocker directly to the PM.
 
 ## What stays independent
 
-Rex owns terminal persistence across client disconnects, machine connectivity, native prompts and human takeover. Rexherd remains a terminal-first controller with its own local coordination and return paths. Roam does not launch a Rexherd controller underneath a work session. We may share adapters or transport when that improves both systems without merging authority.
+Rex owns terminal persistence across client disconnects, machine connectivity, native prompts and human takeover. Rexherd owns external worker management for both terminal-first and Roam work. Roam is a client of its board, not a second launcher. A Roam assignment does not start a controller agent in Rex. The originating work session remains accountable for the result.
 
-Use Roam built-ins, Igor's development-line plugins and small integrations we own. Reuse Board, Feed, Vault and the native harness. Don't build parallel versions, fork pstack by hand, or mirror an entire terminal transcript into chat.
+Use Roam built-ins, [external plugins](roam-dependencies.json) and small integrations we own. Keep external plugins unmodified and independently updatable. Extend them only through supported hooks. Reuse Board, Feed, Vault and the native harness. Don't build parallel versions, fork pstack by hand, or mirror an entire terminal transcript into chat.
 
 ## Direction, not permission
 

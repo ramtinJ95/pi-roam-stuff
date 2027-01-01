@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+runtime="${PI_ROAM_RUNTIME:-/Applications/Pi Roam.app/Contents/Resources/runtime}"
+exec "$runtime/node/bin/node" scripts/manage.mjs "$@"

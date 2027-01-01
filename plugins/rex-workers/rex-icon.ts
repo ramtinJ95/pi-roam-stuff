@@ -1,2 +1,2 @@
-// The lab fills this in from the local Rex app when staging its private plugin copy.
+// Desktop staging extracts the icon from the local Rex app.
 export const rexIcon: string | undefined = undefined;
