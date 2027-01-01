@@ -1,0 +1,5 @@
+dist/
+.pi/
+generated/
+node_modules/
+*.log

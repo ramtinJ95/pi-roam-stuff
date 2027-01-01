@@ -1,0 +1,114 @@
+.route {
+	--line: color-mix(in srgb, currentColor 22%, transparent);
+	--tint: color-mix(in srgb, #20b896 12%, transparent);
+	margin-block: 1em;
+}
+.route ul {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.route .fork {
+	margin-inline-start: 16px;
+	border-inline-start: 1px solid var(--line);
+	padding-inline-start: 12px;
+}
+.fork > li > .step::before {
+	content: "";
+	position: absolute;
+	inset-inline-start: -13px;
+	top: 20px;
+	width: 12px;
+	border-block-start: 1px solid var(--line);
+}
+.step {
+	position: relative;
+	display: flex;
+	align-items: baseline;
+	gap: 9px;
+	padding: 7px;
+	margin-block: 4px;
+}
+.chain > li > .step {
+	border-inline-start: 2px solid var(--line);
+}
+.step small {
+	display: block;
+}
+.step[aria-current="step"] {
+	background: var(--tint);
+	border-inline-start: 2px solid #259780;
+	border-radius: 0 8px 8px 0;
+}
+.number {
+	border: 1px solid var(--line);
+	min-width: 2em;
+	line-height: 2;
+	text-align: center;
+	border-radius: 50%;
+	font-size: 0.8em;
+}
+.step[aria-current="step"] .number,
+.route .actions .save {
+	color: white;
+	background: #14775f;
+}
+.editor {
+	margin: 0;
+	padding: 0;
+	border: none;
+	min-width: 0;
+}
+.editor legend {
+	font-weight: 600;
+}
+.passed {
+	margin-block: 6px;
+	opacity: 0.75;
+}
+.row {
+	margin-block: 12px;
+	padding-block-start: 10px;
+	border-block-start: 1px solid var(--line);
+}
+.row details {
+	font-size: 0.9em;
+}
+.choices {
+	max-height: 12em;
+	overflow: auto;
+}
+.choices label {
+	display: flex;
+	align-items: baseline;
+	gap: 8px;
+	padding: 5px;
+	cursor: pointer;
+}
+.choices label:hover {
+	background: var(--tint);
+}
+.choices input[type="checkbox"] {
+	width: auto;
+	flex: none;
+	margin: 0;
+	padding: 0;
+	cursor: pointer;
+	accent-color: #14775f;
+}
+.actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	margin-block-start: 8px;
+}
+.route .actions button {
+	margin: 0;
+	width: auto;
+	padding: 5px 10px;
+	font-size: 0.9em;
+}
+.route button:disabled {
+	cursor: default;
+	opacity: 0.45;
+}

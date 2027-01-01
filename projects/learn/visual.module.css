@@ -1,0 +1,143 @@
+.visual,
+.picker {
+	--edge: color-mix(in srgb, currentColor 18%, transparent);
+	--tint: color-mix(in srgb, #22aa91 12%, transparent);
+	margin: 8px 0;
+	min-width: 0;
+	overflow-wrap: anywhere;
+	font-size: 14px;
+	line-height: 1.45;
+}
+.visual,
+.picker fieldset {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 9px;
+	padding: 10px;
+	border: 1px solid var(--edge);
+	border-radius: 12px;
+}
+.visual :where(figcaption) div {
+	margin-top: 3px;
+}
+.frame {
+	background: #fff;
+	max-height: 60vh;
+	overflow: auto;
+	border-radius: 8px;
+	border: 1px solid var(--edge);
+}
+.frame svg {
+	display: block;
+	height: auto;
+	margin: auto;
+}
+.row {
+	display: flex;
+	gap: 6px;
+	align-items: center;
+	flex-wrap: wrap;
+	margin: 0;
+}
+.row small {
+	font-variant-numeric: tabular-nums;
+}
+.picker summary {
+	cursor: pointer;
+	font-weight: 550;
+}
+.picker fieldset {
+	min-inline-size: 0;
+	margin: 8px 0;
+}
+.picker p {
+	margin: 0;
+}
+.picker img,
+.crop canvas {
+	display: block;
+	width: 100%;
+	height: auto;
+}
+.picker img {
+	max-height: 55vh;
+	object-fit: contain;
+}
+.crop {
+	justify-self: center;
+	position: relative;
+	overflow: hidden;
+	border-radius: 6px;
+}
+.crop canvas {
+	cursor: crosshair;
+	touch-action: none;
+}
+.crop div {
+	position: absolute;
+	pointer-events: none;
+	outline: 2px solid #27c8ab;
+	outline-offset: -2px;
+	box-shadow: 0 0 0 100vmax #061c32a8;
+}
+.edges {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 9em), 1fr));
+	gap: 5px 12px;
+	font-size: 13px;
+	font-variant-numeric: tabular-nums;
+}
+.edges label {
+	display: grid;
+	min-width: 0;
+	gap: 4px;
+}
+.picker input {
+	accent-color: #14775f;
+	font: inherit;
+	max-width: 100%;
+}
+.picker input[type="number"] {
+	color: inherit;
+	background: transparent;
+	width: 5em;
+	border: 1px solid var(--edge);
+	border-radius: 6px;
+	padding: 4px;
+}
+.picker input[type="range"] {
+	width: 100%;
+	margin: 0;
+}
+.visual button,
+.picker button,
+.picker input::file-selector-button {
+	font: inherit;
+	font-size: 13px;
+	font-weight: 550;
+	border-radius: 8px;
+	padding: 5px 9px;
+	color: inherit;
+	cursor: pointer;
+	border: 1px solid var(--edge);
+	background: transparent;
+}
+.picker button:disabled {
+	opacity: 0.6;
+	cursor: default;
+}
+.visual button:hover,
+.visual button[aria-pressed="true"],
+.picker button:hover:not(:disabled) {
+	background: var(--tint);
+	border-color: #209778;
+}
+.picker button.primary:not(:disabled) {
+	background: #14775f;
+	color: white;
+}
+.visual :focus-visible,
+.picker :focus-visible {
+	outline: 2px solid #259780;
+	outline-offset: 1px;
+}

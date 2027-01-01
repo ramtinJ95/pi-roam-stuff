@@ -1,0 +1,5 @@
+{
+	"root": true,
+	"files": { "includes": ["**", "!!dist", "!!generated"] },
+	"extends": ["@earendil-works/pi-roam/biome.plugin.json"]
+}
